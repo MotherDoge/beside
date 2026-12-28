@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-files/
+build/
+.gradle/
+*.jks
+keystore.properties
+.env
+.DS_Store
+ios/*.xcodeproj/
+ios/*/Info.plist
+ios/*/*.entitlements
+ios/Beside/Languages/

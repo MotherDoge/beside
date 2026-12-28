@@ -1,0 +1,104 @@
+package app.beside.helper
+
+import android.content.Context
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.content.res.ColorStateList
+import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import java.util.Locale
+
+/**
+ * The few pieces every page is made of. Yellow means "touch this", here and in
+ * the ring drawn over other apps, and is used for nothing else.
+ */
+class Kit(val context: Context, private val prefs: Prefs, val words: Words) {
+    private val density = context.resources.displayMetrics.density
+    private val regular = Typeface.create(context.resources.getFont(R.font.atkinson_medium), Typeface.NORMAL)
+    private val bold = Typeface.create(context.resources.getFont(R.font.atkinson_bold), Typeface.NORMAL)
+    /** The person's own choice on top of the phone's, but never so big that a word doesn't fit. */
+    private val scale get() = (context.resources.configuration.fontScale * prefs.size).coerceIn(1f, 1.9f)
+
+    fun dp(v: Int) = (v * density).toInt()
+    fun color(id: Int) = context.getColor(id)
+    private val rtl get() = Locale.forLanguageTag(prefs.lang).let { android.text.TextUtils.getLayoutDirectionFromLocale(it) == View.LAYOUT_DIRECTION_RTL }
+    fun direction(v: View) { v.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR }
+
+    fun shape(fill: Int, line: Int, lineDp: Int, radiusDp: Int): GradientDrawable = GradientDrawable().apply {
+        setColor(color(fill)); setStroke(dp(lineDp), color(line)); cornerRadius = dp(radiusDp).toFloat()
+    }
+    private fun pressable(d: Drawable) = RippleDrawable(ColorStateList.valueOf(0x33000000), d, null)
+
+    fun column(vararg views: View?, gap: Int = 12): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        views.filterNotNull().forEachIndexed { i, v -> addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (i > 0) topMargin = dp(gap) }) }
+    }
+
+    /** Two buttons side by side, or one above the other when the writing is too big for that. */
+    fun pair(vararg views: View?): LinearLayout = LinearLayout(context).apply {
+        val shown = views.filterNotNull()
+        val side = scale <= 1.35f
+        orientation = if (side) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        shown.forEachIndexed { i, v ->
+            addView(v, (if (side) LinearLayout.LayoutParams(0, MATCH_PARENT, 1f) else LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)).apply {
+                if (i > 0) { if (side) marginStart = dp(8) else topMargin = dp(8) }
+            })
+        }
+    }
+
+    private fun <T : TextView> T.style(size: Float, heavy: Boolean, ink: Int = R.color.ink) = apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, size * density * scale)
+        typeface = if (heavy) bold else regular
+        setTextColor(color(ink))
+        textLocale = Locale.forLanguageTag(prefs.lang)
+        includeFontPadding = true
+        setLineSpacing(0f, 1.12f)
+        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+    }
+
+    fun title(s: String, ink: Int = R.color.ink) = TextView(context).apply { text = s; style(25f, true, ink); if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }
+    fun say(s: String) = TextView(context).apply { text = s; style(22f, false) }
+    fun body(s: String) = TextView(context).apply { text = s; style(19f, false) }
+    fun write(s: String) = TextView(context).apply {
+        text = s; style(22f, true); background = shape(R.color.pine_soft, R.color.pine_soft, 0, 10); setPadding(dp(14), dp(10), dp(14), dp(10)); setTextIsSelectable(true)
+    }
+
+    fun act(s: String, ink: Int = R.color.pine, press: () -> Unit) = Button(context).apply {
+        text = s; style(19f, true, ink); isAllCaps = false; stateListAnimator = null
+        background = pressable(shape(R.color.paper, ink, 2, 14))
+        minHeight = dp(56); minimumHeight = dp(56); setPadding(dp(12), dp(8), dp(12), dp(8))
+        gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER
+        setOnClickListener { press() }
+    }
+
+    /** The one yellow button on a page: the thing to do next. */
+    fun touch(s: String, mic: Boolean = false, press: () -> Unit) = act(s, R.color.ink, press).apply {
+        style(23f, true)
+        background = pressable(shape(R.color.yellow, R.color.ink, 3, 18))
+        minHeight = dp(if (mic) 116 else 76); minimumHeight = minHeight
+        textAlignment = View.TEXT_ALIGNMENT_CENTER
+        if (mic) {
+            val d = context.getDrawable(R.drawable.mic)!!.apply { setBounds(0, 0, dp(44), dp(44)) }
+            setCompoundDrawables(null, d, null, null); compoundDrawablePadding = dp(2)
+            setPadding(dp(12), dp(16), dp(12), dp(10))
+        }
+    }
+
+    fun box(hint: String, value: String = "", type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, lines: Int = 1) = EditText(context).apply {
+        inputType = if (lines > 1) type or InputType.TYPE_TEXT_FLAG_MULTI_LINE else type
+        this.hint = hint; setText(value); minLines = lines; maxLines = maxOf(lines, 4)
+        style(21f, false); setHintTextColor(0xFF55665F.toInt())
+        background = shape(R.color.paper, R.color.pine, 2, 10); setPadding(dp(14), dp(12), dp(14), dp(12))
+        minHeight = dp(56)
+    }
+}

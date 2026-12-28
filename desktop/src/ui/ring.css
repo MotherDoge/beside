@@ -1,0 +1,6 @@
+/* Dark, yellow, dark: visible on a white page, a black one and a photograph. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+#ring { position: absolute; box-sizing: border-box; border: 7px solid #ffc929; border-radius: 18px; outline: 3px solid #10201c; box-shadow: inset 0 0 0 3px #10201c; animation: arrive .45s ease-out, wait 1.8s .6s ease-in-out 3; }
+@keyframes arrive { from { transform: scale(2.2); opacity: 0; } }
+@keyframes wait { 50% { transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { #ring { animation: none; } }

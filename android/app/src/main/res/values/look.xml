@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name" translatable="false">Beside</string>
+    <color name="yellow">#FFC929</color>
+    <color name="pine">#0E3B34</color>
+    <color name="pine_soft">#E6EFEC</color>
+    <color name="ink">#10201C</color>
+    <color name="paper">#FFFFFF</color>
+    <color name="red">#A81E15</color>
+    <color name="amber_soft">#FFF0C2</color>
+    <style name="Beside" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/pine</item>
+        <item name="android:colorAccent">@color/pine</item>
+        <item name="android:statusBarColor">@color/pine</item>
+        <item name="android:navigationBarColor">@color/pine</item>
+        <item name="android:windowBackground">@color/paper</item>
+    </style>
+</resources>

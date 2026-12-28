@@ -1,0 +1,88 @@
+import { createServer, type IncomingMessage, type Server } from "node:http";
+import { readFileSync } from "node:fs";
+import { BadRequest, STEP_SCHEMA, checkLang, checkRequest, checkStep } from "./protocol.ts";
+import { SYSTEM, userText } from "./prompt.ts";
+import { Busy, Declined, type Model } from "./model.ts";
+import { DailyLimit, Devices } from "./limits.ts";
+import { StringStore } from "./strings.ts";
+
+export interface Config {
+  model: Model; secret: string; cacheDir: string;
+  stepsPerDevice?: number; stepsPerDay?: number; devicesPerAddress?: number; languagesPerDay?: number;
+  trustProxy?: boolean;
+}
+
+const MAX_BODY = 4 * 1024 * 1024;
+const PRIVACY = new URL("../../store/privacy.html", import.meta.url);
+
+/** Errors the apps know how to explain: offline is theirs, the rest are ours. */
+class Refuse extends Error { status: number; code: string;
+  constructor(status: number, code: string) { super(code); this.status = status; this.code = code; } }
+
+export function makeServer(c: Config): Server {
+  const devices = new Devices(c.secret);
+  const perDevice = new DailyLimit(c.stepsPerDevice ?? 150);
+  const total = new DailyLimit(c.stepsPerDay ?? 5000);     // the ceiling on a day's bill
+  const newDevices = new DailyLimit(c.devicesPerAddress ?? 20);
+  const languages = new DailyLimit(c.languagesPerDay ?? 60);
+  const strings = new StringStore(c.model, c.cacheDir);
+
+  const address = (req: IncomingMessage) =>
+    (c.trustProxy && String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1)?.trim()) || req.socket.remoteAddress || "?";
+
+  async function route(req: IncomingMessage, url: URL): Promise<unknown> {
+    const at = `${req.method} ${url.pathname}`;
+    if (at === "GET /health") return { ok: true };
+    if (at === "POST /v1/device") {
+      if (!newDevices.take(address(req))) throw new Refuse(429, "limit");
+      return { token: devices.create() };
+    }
+    const device = devices.check(req.headers.authorization?.replace(/^Bearer /, ""));
+    if (at === "GET /v1/strings") {
+      if (!device) throw new Refuse(401, "device");
+      const lang = checkLang(url.searchParams.get("lang"));
+      if (!languages.take(device)) throw new Refuse(429, "limit");
+      return strings.get(lang);
+    }
+    if (at === "POST /v1/step") {
+      if (!device) throw new Refuse(401, "device");
+      const step = checkRequest(await readJson(req));
+      if (!perDevice.take(device)) throw new Refuse(429, "limit");
+      if (!total.take("all")) throw new Refuse(503, "busy");
+      const raw = await c.model({ system: SYSTEM, text: userText(step), schema: STEP_SCHEMA, ...(step.screen?.image && { image: step.screen.image }) });
+      return checkStep(raw, step);
+    }
+    throw new Refuse(404, "not_found");
+  }
+
+  return createServer(async (req, res) => {
+    const url = new URL(req.url ?? "/", "http://x");
+    if (req.method === "GET" && url.pathname === "/privacy") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(readFileSync(PRIVACY));
+      return;
+    }
+    const started = Date.now();
+    let status = 200, body: unknown;
+    try { body = await route(req, url); }
+    catch (e) {
+      if (e instanceof Refuse) { status = e.status; body = { error: e.code }; }
+      else if (e instanceof BadRequest) { status = 400; body = { error: "bad_request", detail: e.message }; }
+      else if (e instanceof Busy) { status = 503; body = { error: "busy" }; }
+      else if (e instanceof Declined) { status = 422; body = { error: "declined" }; }
+      else { status = 502; body = { error: "busy" }; console.error(url.pathname, (e as Error).message); }
+    }
+    // Never log the question, the screen or the answer.
+    if (url.pathname !== "/health") console.log(`${req.method} ${url.pathname} ${status} ${Date.now() - started}ms`);
+    res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }).end(JSON.stringify(body));
+  });
+}
+
+async function readJson(req: IncomingMessage): Promise<unknown> {
+  const parts: Buffer[] = []; let n = 0;
+  for await (const c of req) {
+    n += c.length;
+    if (n > MAX_BODY) throw new Refuse(413, "too_big");
+    parts.push(c);
+  }
+  try { return JSON.parse(Buffer.concat(parts).toString("utf8")); } catch { throw new BadRequest("body is not JSON"); }
+}

@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+**/build
+dist-files
+android
+ios
+desktop
+.git
