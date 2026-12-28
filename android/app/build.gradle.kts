@@ -6,15 +6,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// Where the server lives:  ./gradlew bundleRelease -PbesideServer=https://…
-val server = providers.gradleProperty("besideServer").orElse("http://10.0.2.2:8787").get()
+// Where the server lives:  ./gradlew bundleRelease -PtapalongServer=https://…
+val server = providers.gradleProperty("tapalongServer").orElse("http://10.0.2.2:8787").get()
 val keys = Properties().apply { rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
 
 android {
-    namespace = "app.beside.helper"
+    namespace = "app.tapalong.helper"
     compileSdk = 36
     defaultConfig {
-        applicationId = "app.beside.helper"
+        applicationId = "app.tapalong.helper"
         minSdk = 26
         targetSdk = 36
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1

@@ -34,7 +34,7 @@ export class Session {
 
   did() { this.#record("they say they did it"); return this.#next(); }
   opened(ok) { this.#record(ok ? "they pressed the button and it opened" : "it could not be opened"); return this.#next(); }
-  helped() { this.#record("Beside did it for them, at their request"); return this.#next(); }
+  helped() { this.#record("Tapalong did it for them, at their request"); return this.#next(); }
   notFound() { this.#record("they could not find it"); return this.#next({ said: "I can't find it." }); }
   retry() { return this.#next(this.lastExtra); }
 

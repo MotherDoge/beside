@@ -9,9 +9,9 @@ export type Model = (ask: Ask) => Promise<unknown>;
 export class Declined extends Error {}
 export class Busy extends Error {}
 
-const MODEL = process.env.BESIDE_MODEL ?? "claude-opus-5-6";
+const MODEL = process.env.TAPALONG_MODEL ?? "claude-opus-5-6";
 type Effort = "low" | "medium" | "high";
-const EFFORT = (process.env.BESIDE_EFFORT ?? "low") as Effort;
+const EFFORT = (process.env.TAPALONG_EFFORT ?? "low") as Effort;
 
 /** The Claude API. Credentials come from the environment (ANTHROPIC_API_KEY or `ant auth login`). */
 export function claudeApi(client = new Anthropic({ timeout: 45_000 })): Model {

@@ -1,6 +1,6 @@
 import SwiftUI
 
-@main struct BesideApp: App {
+@main struct TapalongApp: App {
     @State private var helper = Helper()
     @Environment(\.scenePhase) private var phase
     var body: some Scene {

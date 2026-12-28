@@ -1,4 +1,4 @@
-package app.beside.helper
+package app.tapalong.helper
 
 import android.animation.ValueAnimator
 import android.content.Context

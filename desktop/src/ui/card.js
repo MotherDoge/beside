@@ -1,7 +1,7 @@
 import { Recorder } from "./recorder.js";
 import { speak, hush } from "./speak.js";
 
-const { send, on } = window.beside;
+const { send, on } = window.tapalong;
 const root = document.documentElement, card = document.getElementById("card");
 let t = {}, v = {}, spoken = "", recorder = null, asked = "";
 
@@ -24,7 +24,7 @@ const RTL = /^(ar|he|fa|ur|ps|sd|ug|yi|dv|ckb)\b/;
 
 function screen(title, ...body) {
   return [
-    h("div", { className: "top" }, h("strong", {}, title ?? "Beside"),
+    h("div", { className: "top" }, h("strong", {}, title ?? "Tapalong"),
       v.view === "home" && h("button", { onclick: () => send("settings") }, t.settings),
       ["home", "step", "ready"].includes(v.view) && h("button", { onclick: () => { hush(); send("hide"); } }, t.close)),
     h("div", { className: "in" }, ...body),
@@ -99,10 +99,10 @@ const views = {
     });
     return screen(null, h("h1", {}, t.language), mine, find, list);
   },
-  // Only in test installers, for the person building Beside. Finished ones know their server.
+  // Only in test installers, for the person building Tapalong. Finished ones know their server.
   testServer: () => {
     const box = h("input", { type: "text", value: v.server, ariaLabel: "Server address", spellcheck: false });
-    return screen("Test build", h("p", {}, "The address of the Beside server to use. People who install the finished app never see this page."), box,
+    return screen("Test build", h("p", {}, "The address of the Tapalong server to use. People who install the finished app never see this page."), box,
       touch("Use this server", () => send("testServer", box.value.trim()).catch(() => box.focus())));
   },
   privacy: () => screen(null, h("h1", {}, t.privacy_title), h("p", { className: "pre" }, t.privacy_body), touch(t.agree, () => send("consent")), act(t.disagree, () => send("hide"))),

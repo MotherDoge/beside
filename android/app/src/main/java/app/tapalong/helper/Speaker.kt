@@ -1,4 +1,4 @@
-package app.beside.helper
+package app.tapalong.helper
 
 import android.content.Context
 import android.speech.tts.TextToSpeech
@@ -18,7 +18,7 @@ class Speaker(context: Context, private val prefs: Prefs) {
         if (!ready) { waiting = text; return }
         if (tts.setLanguage(Locale.forLanguageTag(prefs.lang)) < TextToSpeech.LANG_AVAILABLE) return
         tts.setSpeechRate(0.88f)
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "beside")
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "tapalong")
     }
 
     fun hush() { waiting = null; if (ready) tts.stop() }

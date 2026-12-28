@@ -1,4 +1,4 @@
-package app.beside.helper
+package app.tapalong.helper
 
 import android.Manifest
 import android.app.Activity
@@ -24,7 +24,7 @@ import java.util.Locale
 
 /** First start and settings. Everything else happens on the card, over the app the person is using. */
 class MainActivity : Activity(), CoroutineScope by MainScope() {
-    private val app get() = application as BesideApp
+    private val app get() = application as TapalongApp
     private val prefs get() = app.prefs
     private val t get() = app.words
     private lateinit var kit: Kit
@@ -77,10 +77,10 @@ class MainActivity : Activity(), CoroutineScope by MainScope() {
         return on.split(':').any { it.startsWith("$packageName/") }
     }
 
-    /** Only in test builds, for the person building Beside. A released app knows its server. */
+    /** Only in test builds, for the person building Tapalong. A released app knows its server. */
     private fun testServer() {
         val box = kit.box("https://…", BuildConfig.SERVER, InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_CLASS_TEXT)
-        page("server", kit.title("Test build"), kit.body("The address of the Beside server to use. People who install the released app never see this page."), box,
+        page("server", kit.title("Test build"), kit.body("The address of the Tapalong server to use. People who install the released app never see this page."), box,
             kit.touch("Use this server") { prefs.server = box.text.toString().trim().trimEnd('/'); next() })
     }
 
@@ -131,7 +131,7 @@ class MainActivity : Activity(), CoroutineScope by MainScope() {
     private fun see(): Unit = page("see", kit.title(t["setup_see_title"]), kit.body(t["setup_see_body"]), kit.body(t["setup_see_steps"]),
         kit.touch(t["take_me_there"]) { openSwitch() })
 
-    /** The page with the switch, as close to Beside as each phone allows. */
+    /** The page with the switch, as close to Tapalong as each phone allows. */
     private fun openSwitch() {
         waitingForSwitch = true
         // Samsung keeps other apps' services one page further in; this goes straight to that page.
@@ -151,7 +151,7 @@ class MainActivity : Activity(), CoroutineScope by MainScope() {
     override fun onRequestPermissionsResult(code: Int, asked: Array<out String>, got: IntArray) { super.onRequestPermissionsResult(code, asked, got); next() }
 
     private fun home(): Unit = page("home", kit.title(t["ready_title"]), kit.body(t["ready_body"]),
-        // Out of the way first, so Beside looks at the phone and not at itself.
+        // Out of the way first, so Tapalong looks at the phone and not at itself.
         kit.touch(t["ask_button"], mic = true) { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); HelperService.now?.openCard() },
         kit.act(t["settings"]) { settings() })
 

@@ -29,7 +29,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     /// iOS shows this sentence to the person, in place of "stopped due to an error".
     private func stopKindly() {
         let words = Words(Shared.store.string(forKey: "lang") ?? "en")
-        finishBroadcastWithError(NSError(domain: "Beside", code: 0, userInfo: [NSLocalizedFailureReasonErrorKey: words["done_title"]]))
+        finishBroadcastWithError(NSError(domain: "Tapalong", code: 0, userInfo: [NSLocalizedFailureReasonErrorKey: words["done_title"]]))
     }
 
     override func processSampleBuffer(_ buffer: CMSampleBuffer, with type: RPSampleBufferType) {
@@ -44,7 +44,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             let print = small(image)
             if differs(print, lastPrint) { lastPrint = print; changedAt = Date() }
             guard !asking, Date().timeIntervalSince(changedAt) > 1.6, differs(print, askedPrint) else { return }
-            guard var job = Job.read(), !job.besideIsOpen, job.goesOn, job.trouble == nil, job.looks < Job.mostLooks else { return }
+            guard var job = Job.read(), !job.tapalongIsOpen, job.goesOn, job.trouble == nil, job.looks < Job.mostLooks else { return }
             guard let picture = picture(image) else { return }
             askedPrint = print
             asking = true
@@ -59,8 +59,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
         do { job.step = try await api.step(job.question(picture)); job.said = nil }
         catch { job.trouble = (error as? Trouble)?.code ?? "busy" }
         asking = false
-        // The person may have stopped, or gone back to Beside, while we were thinking.
-        guard let now = Job.read(), !now.besideIsOpen, now.task == job.task else { return }
+        // The person may have stopped, or gone back to Tapalong, while we were thinking.
+        guard let now = Job.read(), !now.tapalongIsOpen, now.task == job.task else { return }
         job.save()
         Shared.tell(Shared.newStep)
         await teller.tell(job)
@@ -83,7 +83,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         context.render(s, toBitmap: &out, rowBytes: w * 4, bounds: CGRect(x: 0, y: 0, width: w, height: h), format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
         return out
     }
-    /// 3% of the screen: more than a clock, a cursor or Beside's own message arriving.
+    /// 3% of the screen: more than a clock, a cursor or Tapalong's own message arriving.
     /// The top tenth is left out, because that is where the message arrives.
     private func differs(_ a: [UInt8], _ b: [UInt8]) -> Bool {
         guard a.count == b.count else { return true }

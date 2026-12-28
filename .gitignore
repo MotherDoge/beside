@@ -10,4 +10,4 @@ keystore.properties
 ios/*.xcodeproj/
 ios/*/Info.plist
 ios/*/*.entitlements
-ios/Beside/Languages/
+ios/Tapalong/Languages/

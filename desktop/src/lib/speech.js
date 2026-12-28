@@ -5,7 +5,7 @@ import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from "no
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 
-const HOST = process.env.BESIDE_SPEECH_HOST ?? "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-";
+const HOST = process.env.TAPALONG_SPEECH_HOST ?? "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-";
 const FILES = ["encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"];
 export const MODEL = "small";   // "base" is half the size and mishears too much
 export const FILE_INFO = {

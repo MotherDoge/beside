@@ -1,6 +1,6 @@
 <resources>
     <!-- From Android 15 the bars are see-through and lie on the white page, so their pictures must be dark. -->
-    <style name="Beside" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Tapalong" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:colorPrimary">@color/pine</item>
         <item name="android:colorAccent">@color/pine</item>
         <item name="android:windowLightStatusBar">true</item>

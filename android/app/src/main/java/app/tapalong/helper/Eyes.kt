@@ -1,4 +1,4 @@
-package app.beside.helper
+package app.tapalong.helper
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityService.ScreenshotResult

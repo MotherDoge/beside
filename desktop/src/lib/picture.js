@@ -34,7 +34,7 @@ export async function settledChange(before, grab, signal, { every = 600, thresho
   }
 }
 
-/** Paints a flat rectangle over Beside's own card, so it never sees or points at itself. */
+/** Paints a flat rectangle over Tapalong's own card, so it never sees or points at itself. */
 export function cover(data, width, height, r) {
   const x0 = Math.max(0, Math.floor(r.x)), x1 = Math.min(width, Math.ceil(r.x + r.width));
   const y0 = Math.max(0, Math.floor(r.y)), y1 = Math.min(height, Math.ceil(r.y + r.height));
