@@ -59,8 +59,8 @@ Installing the `.apk` by hand: Android 13 and later blocks the accessibility swi
 
 ## What has been tried
 - **Desktop**: whole tasks on Linux, including the packaged app. Not yet on a real Mac or Windows computer.
-- **Android**: setup, a whole task, writing, Hindi and a scam message on an Android 11 emulator. Not yet: voice in and out, newer Android versions, real phones. `PhoneTest` compiles and has not been run.
-- **iPhone**: written, never compiled. Start with the GitHub build.
+- **Android**: setup, a whole task, writing, Hindi and a scam message on an Android 11 emulator. Not yet: voice in and out, newer Android versions, real phones. `PhoneTest` passes in the GitHub build.
+- **iPhone**: compiles in the GitHub build. Not yet used on a real iPhone.
 - **Server**: its tests, and live answers through the `claude` command. The path with an API key has only met a pretend API.
 
 ## Credits

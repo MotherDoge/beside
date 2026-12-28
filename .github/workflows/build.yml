@@ -21,7 +21,12 @@ jobs:
       - run: ./gradlew testDebugUnitTest assembleRelease bundleRelease -PbesideServer="$BESIDE_SERVER" -PversionCode="$GITHUB_RUN_NUMBER"
         working-directory: android
       - uses: actions/upload-artifact@v5
-        with: { name: android, path: "android/app/build/outputs/{apk,bundle}/**/*.{apk,aab}" }
+        with:
+          name: android
+          if-no-files-found: error
+          path: |
+            android/app/build/outputs/apk/**/*.apk
+            android/app/build/outputs/bundle/**/*.aab
   windows:
     runs-on: windows-latest
     steps:
@@ -50,5 +55,19 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: brew install xcodegen && node scripts/ios-words.ts && cd ios && xcodegen
-      - run: xcodebuild -project Beside.xcodeproj -scheme Beside -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO BESIDE_SERVER="$BESIDE_SERVER" build
+      - run: xcodebuild -project Beside.xcodeproj -scheme Beside -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO BESIDE_SERVER="$BESIDE_SERVER" build
         working-directory: ios
+      - name: Open it once and take a picture
+        timeout-minutes: 10
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('iPhone')))")
+          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id"
+          xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Beside.app
+          xcrun simctl launch "$id" app.beside.helper
+          sleep 20
+          xcrun simctl io "$id" screenshot iphone.png
+          xcrun simctl spawn "$id" launchctl list | grep app.beside.helper
+        working-directory: ios
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: iphone-screen, path: ios/iphone.png }
