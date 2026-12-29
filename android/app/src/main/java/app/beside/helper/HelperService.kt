@@ -327,7 +327,7 @@ class HelperService : AccessibilityService(), PanelActions {
             override fun level(l: Float) { bubble.level = l }
             override fun working() = say(Bubble.Mode.WORKING) { working(null) }
             override fun words(text: String) = send(text)
-            override fun nothing(listened: Boolean) = if (listened) say(Bubble.Mode.IDLE) { error("no_speech") } else write(app.words["err_mic"])
+            override fun nothing(listened: Boolean) = if (listened) say(Bubble.Mode.IDLE) { error("no_speech") } else write(if (listener.allowed()) null else app.words["err_mic"])
             override fun trouble(code: String) = say(Bubble.Mode.IDLE) { error(if (code == "limit" || code == "offline") code else "no_speech") }
         })
     }

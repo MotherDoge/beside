@@ -45,15 +45,17 @@ class Eyes(private val service: AccessibilityService, private val screen: () -> 
 
     @android.annotation.TargetApi(30)
     private suspend fun capture(): Bitmap? {
-        repeat(4) {
+        var black = 0
+        repeat(8) {
             when (val r = shot()) {
                 is Bitmap -> {
                     // Beside stays on the screen while it works, and is painted over in the picture.
                     val own = mine()
                     cover(r, own, Color.BLACK)
-                    if (allBlack(r)) throw Trouble("screen")
-                    cover(r, own, Color.GRAY)
-                    return r
+                    if (!allBlack(r)) { cover(r, own, Color.GRAY); return r }
+                    // An app that is just opening is black for a moment. A private one stays black.
+                    if (++black == 4) throw Trouble("screen")
+                    delay(600)
                 }
                 AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT -> delay(400)
                 // The app keeps this screen private. Its words are left alone too.

@@ -100,7 +100,7 @@ function makeWindows() {
 /** From the menu bar, the shortcut, or opening Beside again: the same as pressing the small button. */
 function begin() {
   card.showInactive();
-  if (mustAsk() || !store.get("consent")) return;
+  if (mustAsk() || !store.get("agreedToActing")) return;
   if (!PAGES.has(last.view)) startTalking();
 }
 function startTalking() { session.pause(); drawRing(null); send({ view: "listening" }); }
@@ -201,14 +201,14 @@ async function setLanguage(tag) {
   store.set("lang", tag);
   const menu = Menu.buildFromTemplate([
     { label: text.ask_button, accelerator: SHORTCUT, click: begin },
-    { label: text.settings, click: () => { if (store.get("consent")) actions.settings(); } },
+    { label: text.settings, click: () => { if (store.get("agreedToActing")) actions.settings(); } },
     { label: `${text.close} Beside`, click: () => { app.quitting = true; app.quit(); } },
   ]);
   tray?.setContextMenu(menu);
 }
 
 const actions = {
-  ready: () => send(mustAsk() ? { view: "testServer", server: FALLBACK } : store.get("consent") ? last : { view: "language" }),
+  ready: () => send(mustAsk() ? { view: "testServer", server: FALLBACK } : store.get("agreedToActing") ? last : { view: "language" }),
   size: ({ width, height }) => { if (width > 0 && height > 0) { size = { width: Math.ceil(width), height: Math.ceil(height) }; placeCard(); } },
   /** The person drags the small button to another place, on either side. */
   moved: () => {
@@ -221,9 +221,9 @@ const actions = {
     // Keep the person's own region (hi-IN) when they pick the language it belongs to.
     const own = app.getPreferredSystemLanguages().find((l) => { try { return new Intl.Locale(l).language === new Intl.Locale(code).language && !code.includes("-"); } catch { return false; } });
     await setLanguage(own ?? code);
-    send({ view: store.get("consent") ? "settings" : "privacy" });
+    send({ view: store.get("agreedToActing") ? "settings" : "privacy" });
   },
-  consent: () => { store.set("consent", new Date().toISOString()); if (MAC && systemPreferences.getMediaAccessStatus("screen") !== "granted") send({ view: "setup" }); else actions.setupDone(); },
+  consent: () => { store.set("agreedToActing", new Date().toISOString()); if (MAC && systemPreferences.getMediaAccessStatus("screen") !== "granted") send({ view: "setup" }); else actions.setupDone(); },
   testServer: (url) => {
     if (!mustAsk() || !/^https?:$/.test(new URL(url).protocol)) return;
     api.base = String(url).replace(/\/+$/, ""); store.set("testServer", api.base);

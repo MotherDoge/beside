@@ -1,19 +1,20 @@
 # Store listing (English; translate per language)
 
 **Name:** Beside: help with your phone
-**Short (80):** Ask for help. Beside shows you what to touch, one step at a time.
+**Short (80):** Say what you want. Beside does it on your phone, and asks before it sends.
 
 **Full:**
-Stuck on your phone? Press the yellow button and say what you want to do, in your own language.
+Stuck on your phone? Press the small yellow button and say what you want, in your own language. Beside does it for you.
 
-Beside looks at your screen, tells you the next step aloud, and draws a yellow ring around the thing to touch. When you've done it, it tells you the next one.
+It looks at your screen, then presses, types and scrolls until the job is done. The rest of the time it is only a small button at the edge.
 
-• One step at a time, in plain words
-• Big writing, big buttons, spoken aloud
 • Works in the app you are already using
+• Asks you before it sends, buys or deletes anything
+• Stops as soon as you press the button
+• Big writing, spoken aloud
 • Warns you when a message looks like a scam
 • Call someone you trust with one touch
 
-You stay in charge. On your phone, Beside never presses anything for you, and it never needs your passwords.
+You stay in charge. Beside never needs your passwords.
 
-Beside sends a picture of your screen to work out the next step. It looks only while it is helping you.
+Beside sends a picture of your screen, and your voice, over the internet to work out what to do. It looks and listens only while it is helping you. It uses AI, which can make mistakes.
