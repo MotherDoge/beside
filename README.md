@@ -20,7 +20,7 @@ One design rule: **yellow means "touch this"** and is used for nothing else.
 
 ## Try it
 ```bash
-cd server && npm ci && BESIDE_SECRET=$(openssl rand -hex 32) npm start   # needs ANTHROPIC_API_KEY
+cd server && npm ci && BESIDE_SECRET=$(openssl rand -hex 32) npm start   # needs OPENROUTER_API_KEY or ANTHROPIC_API_KEY
 ```
 ```bash
 cd desktop && npm ci && npm start
@@ -36,7 +36,7 @@ Test builds (the debug `.apk`, or a desktop installer made without a server addr
 
 ## Before anyone else uses it
 1. **Name and ID.** `Beside` and `app.beside.helper` are chosen. Other apps are also called Beside, so check the trademark registers and give the store listing a longer name. The ID can never change after the first release.
-2. **Server.** Easiest: [put it on Render](https://render.com/deploy?repo=https://github.com/MotherDoge/beside) (free to try, but it sleeps when nobody uses it; about $7 a month always on, set by `plan` in `render.yaml`; the AI costs extra). `render.yaml` sets it up; Render asks for the Anthropic key and for `BESIDE_OWNER`. Any other host with HTTPS works too: `docker build -f server/Dockerfile -t beside .`, then set `ANTHROPIC_API_KEY`, `BESIDE_SECRET` and, so that visitors can be told apart, `BESIDE_ADDRESS_HEADER` (a header only the host can set) or `BESIDE_TRUST_PROXY=1` (one proxy in front that adds the visitor last). Run one copy: daily limits are kept in memory. Limits: `BESIDE_STEPS_PER_DEVICE` (150 a day), `BESIDE_STEPS_PER_DAY` (5000 for everyone together, 500 in `render.yaml`; this caps the bill).
+2. **Server.** Easiest: [put it on Render](https://render.com/deploy?repo=https://github.com/MotherDoge/beside) (free to try, but it sleeps when nobody uses it; about $7 a month always on, set by `plan` in `render.yaml`; the AI costs extra). `render.yaml` sets it up; Render asks for an OpenRouter key and for `BESIDE_OWNER`. Any other host with HTTPS works too: `docker build -f server/Dockerfile -t beside .`, then set `OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY`, `BESIDE_SECRET` and, so that visitors can be told apart, `BESIDE_ADDRESS_HEADER` (a header only the host can set) or `BESIDE_TRUST_PROXY=1` (one proxy in front that adds the visitor last). Run one copy: daily limits are kept in memory. Limits: `BESIDE_STEPS_PER_DEVICE` (150 a day), `BESIDE_STEPS_PER_DAY` (5000 for everyone together, 150 in `render.yaml`; this caps the bill).
 3. **Point the apps at it.** GitHub: repository variable `BESIDE_SERVER`. By hand: `-PbesideServer=` (Android), `-c.extraMetadata.besideServer=` (desktop), `BESIDE_SERVER=` (iOS).
 4. **Privacy page.** The server shows it at `/privacy`, with your name, address and email from its `BESIDE_OWNER` setting. Don't write them in this public repository. If you use another host than Render, change its name in `store/privacy.html`.
 5. **Translations.** Made by machine. Have a native speaker read each one, `danger_title` and `privacy_body` first.

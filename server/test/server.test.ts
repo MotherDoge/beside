@@ -7,7 +7,7 @@ import { createServer as httpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import Anthropic from "@anthropic-ai/sdk";
 import { makeServer } from "../src/app.ts";
-import { Busy, claudeApi, Declined, type Ask } from "../src/model.ts";
+import { Busy, claudeApi, Declined, openRouter, type Ask } from "../src/model.ts";
 import { checkLang, checkRequest, checkStep } from "../src/protocol.ts";
 import { english, translate } from "../src/strings.ts";
 
@@ -149,5 +149,25 @@ test("the Claude request is what the API expects, and its stops are handled", as
   assert.match(seen[0].beta, /server-side-fallback-2026-07-01/);
   assert.equal(seen[0].body.output_config.format.type, "json_schema");
   assert.equal(seen[0].body.messages[0].content[0].type, "image");
+  api.close();
+});
+
+test("through OpenRouter: its key, its names, Anthropic only", async () => {
+  let seen: any;
+  const api = httpServer(async (req, res) => {
+    let b = ""; for await (const c of req) b += c;
+    seen = { url: req.url, headers: req.headers, body: JSON.parse(b) };
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "x",
+      content: [{ type: "text", text: "{\"a\":1}" }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } }));
+  });
+  await new Promise<void>((r) => api.listen(0, "127.0.0.1", r));
+  const m = openRouter("k", `http://127.0.0.1:${(api.address() as AddressInfo).port}/api`);
+  assert.deepEqual(await m({ system: "S", text: "T", schema: { type: "object" } }), { a: 1 });
+  assert.equal(seen.url.split("?")[0], "/api/v1/messages");
+  assert.equal(seen.headers.authorization, "Bearer k");
+  assert.equal(seen.headers["x-api-key"], undefined);
+  assert.equal(seen.body.model, "anthropic/claude-opus-5.6");
+  assert.deepEqual(seen.body.provider, { only: ["anthropic"] });
+  assert.equal(seen.body.output_config.format.type, "json_schema");
   api.close();
 });

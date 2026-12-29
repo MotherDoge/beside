@@ -2,7 +2,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { makeServer } from "./app.ts";
-import { claudeApi, claudeCli } from "./model.ts";
+import { claudeApi, claudeCli, openRouter } from "./model.ts";
 
 const dev = process.env.BESIDE_PROVIDER === "claude-cli";
 const secret = process.env.BESIDE_SECRET;
@@ -10,15 +10,17 @@ if (!secret && !dev) {
   console.error("Set BESIDE_SECRET to a long random value (openssl rand -hex 32). Changing it later signs every phone out.");
   process.exit(1);
 }
-if (!process.env.ANTHROPIC_API_KEY && !dev) {
-  console.error("Set ANTHROPIC_API_KEY to a key from console.anthropic.com. Without it Beside can't answer anyone.");
+const routed = process.env.OPENROUTER_API_KEY;
+if (!routed && !process.env.ANTHROPIC_API_KEY && !dev) {
+  console.error("Set OPENROUTER_API_KEY (from openrouter.ai) or ANTHROPIC_API_KEY (from console.anthropic.com). Without one Beside can't answer anyone.");
   process.exit(1);
 }
 const num = (k: string) => (process.env[k] ? { value: Number(process.env[k]) } : undefined)?.value;
 const port = num("PORT") ?? 8787;
 const steps = num("BESIDE_STEPS_PER_DEVICE"), total = num("BESIDE_STEPS_PER_DAY");
 const server = makeServer({
-  model: dev ? claudeCli() : claudeApi(),
+  model: dev ? claudeCli() : routed ? openRouter(routed) : claudeApi(),
+  viaOpenRouter: !dev && !!routed,
   secret: secret ?? randomBytes(32).toString("hex"),
   cacheDir: process.env.BESIDE_CACHE ?? join(tmpdir(), "beside-strings"),
   trustProxy: process.env.BESIDE_TRUST_PROXY === "1",

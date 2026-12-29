@@ -10,19 +10,31 @@ export class Declined extends Error {}
 export class Busy extends Error {}
 
 const MODEL = process.env.BESIDE_MODEL ?? "claude-opus-5-6";
+const OPENROUTER_MODEL = process.env.BESIDE_MODEL ?? "anthropic/claude-opus-5.6";
 type Effort = "low" | "medium" | "high";
 const EFFORT = (process.env.BESIDE_EFFORT ?? "low") as Effort;
 
+/** If a safety check declines, another Claude model tries. */
+const DIRECT = { model: MODEL, betas: ["server-side-fallback-2026-07-01" as const], fallbacks: "default" as const };
+const ROUTED = {
+  model: OPENROUTER_MODEL,
+  fallbacks: [{ model: "anthropic/claude-opus-4.8" }],
+  // Pictures of people's screens go to Anthropic only, as the privacy page says, not to other companies running Claude.
+  provider: { only: ["anthropic"] },
+};
+
+/** The same Claude model, paid for through OpenRouter, which speaks Anthropic's Messages API. */
+export function openRouter(key: string, baseURL = "https://openrouter.ai/api"): Model {
+  return claudeApi(new Anthropic({ baseURL, authToken: key, apiKey: null, timeout: 45_000 }), ROUTED);
+}
+
 /** The Claude API. Credentials come from the environment (ANTHROPIC_API_KEY or `ant auth login`). */
-export function claudeApi(client = new Anthropic({ timeout: 45_000 })): Model {
+export function claudeApi(client = new Anthropic({ timeout: 45_000 }), route: typeof DIRECT | typeof ROUTED = DIRECT): Model {
   const once = async (ask: Ask) => {
     try {
       return await client.beta.messages.create({
-        model: MODEL,
+        ...route,
         max_tokens: 8000,
-        // If a safety classifier declines, the API retries on a fallback model.
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
         output_config: { effort: EFFORT, format: { type: "json_schema", schema: ask.schema as Record<string, unknown> } },
         system: [{ type: "text", text: ask.system, cache_control: { type: "ephemeral" } }],
         messages: [{

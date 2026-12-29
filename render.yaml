@@ -1,5 +1,5 @@
 # Puts the Beside server online at Render: https://render.com/deploy?repo=https://github.com/MotherDoge/beside
-# No keys in this file. Render asks for the Anthropic key once and keeps it.
+# No keys in this file. Render asks for the AI key once and keeps it.
 services:
   - type: web
     name: beside
@@ -13,7 +13,7 @@ services:
     healthCheckPath: /health
     autoDeployTrigger: off  # new code goes live only when you press "Manual Deploy"
     envVars:
-      - key: ANTHROPIC_API_KEY
+      - key: OPENROUTER_API_KEY     # or ANTHROPIC_API_KEY, to pay Anthropic directly
         sync: false
       - key: BESIDE_OWNER           # name, address and email for the privacy page
         sync: false

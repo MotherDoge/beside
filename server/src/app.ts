@@ -14,6 +14,8 @@ export interface Config {
   addressHeader?: string;
   /** Who runs this: name, address and email for the privacy page. */
   owner?: string;
+  /** The AI is reached through OpenRouter, so the privacy page says so. */
+  viaOpenRouter?: boolean;
 }
 
 const MAX_BODY = 4 * 1024 * 1024;
@@ -32,7 +34,8 @@ export function makeServer(c: Config): Server {
   const strings = new StringStore(c.model, c.cacheDir);
   const owner = (c.owner?.trim() || "This is a test server. It is not for the public yet.")
     .replace(/[&<>"]/g, (x) => `&#${x.charCodeAt(0)};`);
-  const privacy = readFileSync(PRIVACY, "utf8").replace("[OWNER]", () => owner);
+  const privacy = readFileSync(PRIVACY, "utf8").replace("[OWNER]", () => owner)
+    .replace("[VIA]", c.viaOpenRouter ? `through <a href="https://openrouter.ai/privacy">OpenRouter</a>, a company that passes requests on, ` : "");
 
   const address = (req: IncomingMessage) =>
     (c.addressHeader && String(req.headers[c.addressHeader.toLowerCase()] ?? "").trim()) ||
