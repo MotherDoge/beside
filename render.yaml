@@ -6,7 +6,8 @@ services:
     runtime: docker
     dockerfilePath: ./server/Dockerfile
     dockerContext: .
-    plan: 0.5c-512mb        # always on; the free plan sleeps and makes people wait a minute
+    plan: free              # for trying it out: sleeps after 15 quiet minutes, then needs a minute to wake.
+                            # For the public use 0.5c-512mb (about $7 a month, always on)
     region: oregon          # can't be changed later: oregon, ohio, virginia, frankfurt or singapore
     numInstances: 1         # daily limits are kept in memory, so exactly one
     healthCheckPath: /health
@@ -21,4 +22,4 @@ services:
       - key: BESIDE_ADDRESS_HEADER
         value: cf-connecting-ip
       - key: BESIDE_STEPS_PER_DAY   # all people together; this caps the AI bill
-        value: "500"
+        value: "150"
