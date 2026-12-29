@@ -1,4 +1,4 @@
-package app.tapalong.helper
+package app.beside.helper
 
 import android.content.Context
 import android.icu.util.ULocale

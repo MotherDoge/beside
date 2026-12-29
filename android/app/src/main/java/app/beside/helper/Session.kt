@@ -1,4 +1,4 @@
-package app.tapalong.helper
+package app.beside.helper
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tapalong looks and points. It cannot perform gestures, and it says honestly
+<!-- Beside looks and points. It cannot perform gestures, and it says honestly
      that it is not a tool for a disability (isAccessibilityTool), so Google
      Play applies its ordinary rules. Events are switched on only while helping. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
@@ -12,5 +12,5 @@
     android:description="@string/access_description"
     android:isAccessibilityTool="false"
     android:notificationTimeout="100"
-    android:settingsActivity="app.tapalong.helper.MainActivity"
+    android:settingsActivity="app.beside.helper.MainActivity"
     android:summary="@string/bubble_label" />

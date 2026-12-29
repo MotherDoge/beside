@@ -1,4 +1,4 @@
-# Build from the top folder:  docker build -f server/Dockerfile -t tapalong .
+# Build from the top folder:  docker build -f server/Dockerfile -t beside .
 FROM node:22-slim
 WORKDIR /app
 COPY server/package*.json server/

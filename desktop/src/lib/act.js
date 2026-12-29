@@ -1,4 +1,4 @@
-// The few things Tapalong does itself, each only after the person presses its
+// The few things Beside does itself, each only after the person presses its
 // button: one click, one piece of typing, or opening one thing.
 import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
@@ -44,10 +44,10 @@ export async function openThing({ what, value }, { platform = process.platform, 
   // Names go in as data, never as part of a command.
   if (platform === "darwin") return run("open", ["-a", value]);
   if (platform === "win32") {
-    const script = `$a = Get-StartApps | Where-Object { $_.Name.IndexOf($env:TAPALONG_APP, 'CurrentCultureIgnoreCase') -ge 0 } | Sort-Object { $_.Name.Length } | Select-Object -First 1
+    const script = `$a = Get-StartApps | Where-Object { $_.Name.IndexOf($env:BESIDE_APP, 'CurrentCultureIgnoreCase') -ge 0 } | Sort-Object { $_.Name.Length } | Select-Object -First 1
 if (-not $a) { exit 3 }
 Start-Process "shell:AppsFolder\\$($a.AppID)"`;
-    return run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { env: { ...process.env, TAPALONG_APP: value }, windowsHide: true });
+    return run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { env: { ...process.env, BESIDE_APP: value }, windowsHide: true });
   }
   throw new Error("cannot open apps here");
 }

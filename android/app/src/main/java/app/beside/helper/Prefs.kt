@@ -1,10 +1,10 @@
-package app.tapalong.helper
+package app.beside.helper
 
 import android.content.Context
 import android.content.SharedPreferences
 
 class Prefs(context: Context) {
-    private val p = context.getSharedPreferences("tapalong", Context.MODE_PRIVATE)
+    private val p = context.getSharedPreferences("beside", Context.MODE_PRIVATE)
     var token: String? get() = p.getString("token", null) ; set(v) = p.edit { putString("token", v) }
     /** The person's language, e.g. "hi-IN". Set at first start. */
     var lang: String get() = p.getString("lang", "en")!! ; set(v) = p.edit { putString("lang", v) }

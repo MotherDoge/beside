@@ -6,10 +6,10 @@ export type Strings = Record<string, string>;
 export const STRINGS_DIR = new URL("../../shared/strings/", import.meta.url).pathname;
 export const english = (): Strings => JSON.parse(readFileSync(join(STRINGS_DIR, "en.json"), "utf8"));
 
-const SYSTEM = `You translate the interface of Tapalong, an app that helps older people use their phone or computer. Translate every value of the JSON object into the requested language and script.
+const SYSTEM = `You translate the interface of Beside, an app that helps older people use their phone or computer. Translate every value of the JSON object into the requested language and script.
 - Everyday spoken words an 80-year-old would use, respectful form of address, short enough for a large button. No technical or borrowed English words where an ordinary word exists.
 - Keep the meaning exactly, above all in the privacy and scam texts.
-- Keep {name} and the word Tapalong exactly as they are. Keep line breaks.
+- Keep {name} and the word Beside exactly as they are. Keep line breaks.
 - A key ending in _title is a heading; a key for a button is an action.`;
 
 const names = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();

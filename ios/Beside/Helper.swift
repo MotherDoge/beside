@@ -3,7 +3,7 @@ import UIKit
 import UserNotifications
 
 /// One request for help, from the question to "all done". The twin of
-/// desktop/src/lib/session.js, with the difference an iPhone makes: Tapalong
+/// desktop/src/lib/session.js, with the difference an iPhone makes: Beside
 /// can't draw on other apps. Here it answers and gives the first step; once
 /// the person is in another app, Broadcast/SampleHandler.swift carries on.
 @MainActor @Observable final class Helper {
@@ -48,7 +48,7 @@ import UserNotifications
     func opened() {
         checkSharing()
         guard var now = Job.read() else { return }
-        now.tapalongIsOpen = true; now.looks = 0; now.save(); job = now
+        now.besideIsOpen = true; now.looks = 0; now.save(); job = now
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         // Show where the extension has got to.
         if let s = now.step { page = .step(s) } else if let t = now.trouble { page = .trouble(t) }
@@ -56,7 +56,7 @@ import UserNotifications
     func left() {
         voice.cancel()
         guard var now = job else { return }
-        now.tapalongIsOpen = false; now.save(); job = now
+        now.besideIsOpen = false; now.save(); job = now
     }
 
     // ---- the person's words ------------------------------------------------------------

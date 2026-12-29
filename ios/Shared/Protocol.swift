@@ -28,11 +28,11 @@ struct Question: Encodable {
 
 struct Trouble: Error, Equatable { let code: String }
 
-/// The same three calls as every other version of Tapalong.
+/// The same three calls as every other version of Beside.
 actor Api {
     private let base: URL
     private let store: UserDefaults
-    init(base: URL = URL(string: Bundle.main.object(forInfoDictionaryKey: "TapalongServer") as? String ?? "") ?? URL(string: "http://localhost:8787")!, store: UserDefaults = Shared.store) {
+    init(base: URL = URL(string: Bundle.main.object(forInfoDictionaryKey: "BesideServer") as? String ?? "") ?? URL(string: "http://localhost:8787")!, store: UserDefaults = Shared.store) {
         self.base = base; self.store = store
     }
 

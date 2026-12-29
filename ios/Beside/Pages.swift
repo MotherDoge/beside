@@ -152,7 +152,7 @@ struct HelpPage: View {
     private var stop: some View { Act(label: helper.words["stop"], ink: .danger, press: helper.stop) }
 }
 
-/// Two ways to let Tapalong see: share the screen, or choose a picture of it.
+/// Two ways to let Beside see: share the screen, or choose a picture of it.
 struct Share: View {
     @Environment(Helper.self) private var helper
     @State private var item: PhotosPickerItem?

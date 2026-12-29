@@ -1,4 +1,4 @@
-package app.tapalong.helper
+package app.beside.helper
 
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
@@ -36,7 +36,7 @@ import kotlin.math.abs
  * and at no other time. It never presses, swipes or types in another app.
  */
 class HelperService : AccessibilityService(), CardActions {
-    private val app get() = application as TapalongApp
+    private val app get() = application as BesideApp
     private val prefs get() = app.prefs
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var wm: WindowManager
@@ -67,7 +67,7 @@ class HelperService : AccessibilityService(), CardActions {
         wm.addView(card, params(cardWidth(), WRAP_CONTENT))
         wm.addView(bubble, params(kit.dp(76), kit.dp(76)).apply { gravity = Gravity.TOP or Gravity.END; y = screen().height() * 3 / 5 })
         ring.visibility = View.GONE; card.visibility = View.GONE
-        // Until the person has agreed to what Tapalong sees, there is nothing to press.
+        // Until the person has agreed to what Beside sees, there is nothing to press.
         bubble.visibility = bubbleNow()
         up = true
         now = this
@@ -108,7 +108,7 @@ class HelperService : AccessibilityService(), CardActions {
     private fun params(w: Int, h: Int, more: Int = 0) = WindowManager.LayoutParams(w, h, TYPE_ACCESSIBILITY_OVERLAY,
         FLAG_NOT_FOCUSABLE or FLAG_NOT_TOUCH_MODAL or FLAG_LAYOUT_IN_SCREEN or more, PixelFormat.TRANSLUCENT).apply {
         gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        title = "Tapalong"
+        title = "Beside"
         if (Build.VERSION.SDK_INT >= 30) layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
     }
 
@@ -157,7 +157,7 @@ class HelperService : AccessibilityService(), CardActions {
         speaker.hush(); listener.cancel()
     }
 
-    /** Tapalong takes itself off the screen for the moment it looks, so the picture shows what the person was looking at. */
+    /** Beside takes itself off the screen for the moment it looks, so the picture shows what the person was looking at. */
     private suspend fun <T> unseen(look: suspend () -> T): T {
         ring.visibility = View.GONE; card.visibility = View.INVISIBLE; bubble.visibility = View.GONE
         writing(false)
@@ -243,7 +243,7 @@ class HelperService : AccessibilityService(), CardActions {
         } finally { if (acted === gate) { acted = null; waitingFor = null; listen() } }
     }
 
-    /** Outside a step, Android tells Tapalong only that a window opened, and Tapalong does nothing with that. */
+    /** Outside a step, Android tells Beside only that a window opened, and Beside does nothing with that. */
     private fun listen() {
         val info = serviceInfo ?: return
         val on = acted != null || writing

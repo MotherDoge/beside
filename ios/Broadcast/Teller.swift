@@ -10,10 +10,10 @@ final class Teller {
         let words = Words(job.lang)
         let content = UNMutableNotificationContent()
         if let s = job.step {
-            content.title = s.kind == "danger" ? words["danger_title"] : s.careful ? words["careful_title"] : s.kind == "done" ? words["done_title"] : "Tapalong"
+            content.title = s.kind == "danger" ? words["danger_title"] : s.careful ? words["careful_title"] : s.kind == "done" ? words["done_title"] : "Beside"
             content.body = s.type_text.map { "\(s.say)\n\(words["write_this"]) \($0)" } ?? s.say
         } else {
-            content.title = "Tapalong"
+            content.title = "Beside"
             content.body = words["err_\(job.trouble ?? "busy")"]
         }
         content.sound = .default

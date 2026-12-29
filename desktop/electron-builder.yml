@@ -1,5 +1,5 @@
-appId: app.tapalong.helper
-productName: Tapalong
+appId: app.beside.helper
+productName: Beside
 directories: { output: dist, buildResources: build }
 files:
   - src/**
@@ -24,7 +24,7 @@ nsis:
   perMachine: false
   runAfterFinish: true
   createDesktopShortcut: always
-  artifactName: Tapalong-Setup.exe
+  artifactName: Beside-Setup.exe
 mac:
   icon: src/ui/icon.png
   category: public.app-category.utilities
@@ -34,12 +34,12 @@ mac:
   hardenedRuntime: true
   gatekeeperAssess: false
   extendInfo:
-    NSMicrophoneUsageDescription: Tapalong listens to your question after you press the button.
-    NSScreenCaptureUsageDescription: Tapalong looks at the screen when you ask for help.
+    NSMicrophoneUsageDescription: Beside listens to your question after you press the button.
+    NSScreenCaptureUsageDescription: Beside looks at the screen when you ask for help.
   files:
     - "!node_modules/{sherpa-onnx-linux-*,sherpa-onnx-win-*}/**"
     - "!node_modules/@nut-tree-fork/{libnut-linux,libnut-win32}/**"
 dmg:
-  artifactName: Tapalong.dmg
-  title: Tapalong
+  artifactName: Beside.dmg
+  title: Beside
 publish: null

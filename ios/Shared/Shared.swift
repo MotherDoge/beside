@@ -3,7 +3,7 @@ import Foundation
 /// What the app and the screen-sharing extension both need to know. They are
 /// separate programs, so they pass pictures through a folder they share.
 enum Shared {
-    static let group = "group.app.tapalong.helper"
+    static let group = "group.app.beside.helper"
     static let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
     static var picture: URL? { folder?.appendingPathComponent("screen.jpg") }
     static var job: URL? { folder?.appendingPathComponent("job.json") }
@@ -21,8 +21,8 @@ enum Shared {
     }
 
     /// Darwin notifications carry no data, only "something happened". They work across programs.
-    static let newStep = "app.tapalong.helper.step"
-    static let pleaseStop = "app.tapalong.helper.stop"
+    static let newStep = "app.beside.helper.step"
+    static let pleaseStop = "app.beside.helper.stop"
     static func tell(_ name: String) {
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(name as CFString), nil, nil, true)
     }
@@ -38,7 +38,7 @@ struct Job: Codable, Equatable {
     var step: Step?
     var trouble: String?
     /// The app is on the screen, so there is nothing for the extension to look at.
-    var tapalongIsOpen = true
+    var besideIsOpen = true
     /// Looks the extension has taken by itself since the person last pressed something.
     var looks = 0
 

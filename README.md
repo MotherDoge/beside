@@ -1,6 +1,6 @@
-# Tapalong
+# Beside
 
-A patient helper for older people. They say what they want to do, in their own language. Tapalong looks at the screen, says the next step aloud and shows where to touch. One step at a time.
+A patient helper for older people. They say what they want to do, in their own language. Beside looks at the screen, says the next step aloud and shows where to touch. One step at a time.
 
 | | How it shows the way | Presses for them? |
 |---|---|---|
@@ -20,7 +20,7 @@ One design rule: **yellow means "touch this"** and is used for nothing else.
 
 ## Try it
 ```bash
-cd server && npm ci && TAPALONG_SECRET=$(openssl rand -hex 32) npm start   # needs ANTHROPIC_API_KEY
+cd server && npm ci && BESIDE_SECRET=$(openssl rand -hex 32) npm start   # needs ANTHROPIC_API_KEY
 ```
 ```bash
 cd desktop && npm ci && npm start
@@ -29,15 +29,15 @@ cd desktop && npm ci && npm start
 cd android && ./gradlew installDebug
 ```
 ```bash
-cd ios && brew install xcodegen && node ../scripts/ios-words.ts && xcodegen && open Tapalong.xcodeproj
+cd ios && brew install xcodegen && node ../scripts/ios-words.ts && xcodegen && open Beside.xcodeproj
 ```
 
 Test builds (the debug `.apk`, or a desktop installer made without a server address) ask for the server's address when they first start. Finished builds never do.
 
 ## Before anyone else uses it
-1. **Name and ID.** `Tapalong` and `app.tapalong.helper` are chosen. Search the trademark registers and both stores before the first release: the ID can never change after it.
-2. **Server.** `docker build -f server/Dockerfile -t tapalong .`, on any host with HTTPS. Set `ANTHROPIC_API_KEY`, `TAPALONG_SECRET`, and `TAPALONG_TRUST_PROXY=1` behind a proxy. Run one copy: daily limits are kept in memory. Limits: `TAPALONG_STEPS_PER_DEVICE` (150 a day), `TAPALONG_STEPS_PER_DAY` (5000, all devices; this caps the bill).
-3. **Point the apps at it.** GitHub: repository variable `TAPALONG_SERVER`. By hand: `-PtapalongServer=` (Android), `-c.extraMetadata.tapalongServer=` (desktop), `TAPALONG_SERVER=` (iOS).
+1. **Name and ID.** `Beside` and `app.beside.helper` are chosen. Other apps are also called Beside, so check the trademark registers and give the store listing a longer name. The ID can never change after the first release.
+2. **Server.** `docker build -f server/Dockerfile -t beside .`, on any host with HTTPS. Set `ANTHROPIC_API_KEY`, `BESIDE_SECRET`, and `BESIDE_TRUST_PROXY=1` behind a proxy. Run one copy: daily limits are kept in memory. Limits: `BESIDE_STEPS_PER_DEVICE` (150 a day), `BESIDE_STEPS_PER_DAY` (5000, all devices; this caps the bill).
+3. **Point the apps at it.** GitHub: repository variable `BESIDE_SERVER`. By hand: `-PbesideServer=` (Android), `-c.extraMetadata.besideServer=` (desktop), `BESIDE_SERVER=` (iOS).
 4. **Privacy page.** Fill in the owner in `store/privacy.html`. The server shows it at `/privacy`.
 5. **Translations.** Made by machine. Have a native speaker read each one, `danger_title` and `privacy_body` first.
 6. **Try it with real older people** before the stores, on real phones.
@@ -50,10 +50,10 @@ Test builds (the debug `.apk`, or a desktop installer made without a server addr
 | Windows | Code-signing certificate, `npm run win` | Unsigned, Windows shows a blue warning that will stop most older people |
 | Mac | Developer ID, `npm run mac` on a Mac | Unsigned, macOS refuses to open it |
 
-Installing the `.apk` by hand: Android 13 and later blocks the accessibility switch for apps from outside a store. Open the phone's Settings, Apps, Tapalong, the three dots, "Allow restricted settings".
+Installing the `.apk` by hand: Android 13 and later blocks the accessibility switch for apps from outside a store. Open the phone's Settings, Apps, Beside, the three dots, "Allow restricted settings".
 
 ## Known limits
-- Some apps keep their screen private (banks). Tapalong says so and doesn't look.
+- Some apps keep their screen private (banks). Beside says so and doesn't look.
 - Voice on Mac and Windows runs on the computer (one 375 MB download). Large languages work well; Hindi and others less so. Writing always works.
 - A language with no voice on the device is shown and not read aloud.
 

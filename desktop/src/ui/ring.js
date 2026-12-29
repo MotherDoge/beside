@@ -1,5 +1,5 @@
 const ring = document.getElementById("ring");
-window.tapalong.on(({ x, y, w, h }) => {
+window.beside.on(({ x, y, w, h }) => {
   // Room around the target, and never so small that it is hard to see.
   const pw = Math.max(w + 30, 64), ph = Math.max(h + 30, 64);
   const next = ring.cloneNode();

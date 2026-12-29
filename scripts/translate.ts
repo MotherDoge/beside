@@ -13,7 +13,7 @@ const have = (l: string): Record<string, string> => (existsSync(file(l)) ? JSON.
 const keys = Object.keys(english());
 const missing = (l: string) => keys.filter((k) => !have(l)[k]);
 
-const model = process.env.TAPALONG_PROVIDER === "claude-cli" ? claudeCli() : claudeApi();
+const model = process.env.BESIDE_PROVIDER === "claude-cli" ? claudeCli() : claudeApi();
 const asked = process.argv.slice(2);
 const queue = asked.length ? asked : BUNDLED.filter((l) => missing(l).length);
 let failed = 0;

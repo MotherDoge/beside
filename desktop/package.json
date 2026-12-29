@@ -1,9 +1,9 @@
 {
-  "name": "tapalong",
-  "productName": "Tapalong",
+  "name": "beside",
+  "productName": "Beside",
   "version": "0.1.0",
   "description": "A patient helper that shows you what to press, one step at a time.",
-  "author": "Tapalong",
+  "author": "Beside",
   "private": true,
   "type": "module",
   "main": "src/main.js",

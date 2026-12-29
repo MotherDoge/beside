@@ -1,4 +1,4 @@
-package app.tapalong.helper
+package app.beside.helper
 
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo

@@ -11,12 +11,12 @@ import { openThing, press, write } from "./lib/act.js";
 
 const here = import.meta.dirname;
 const MAC = process.platform === "darwin", WIN = process.platform === "win32";
-// A finished app knows its server from package.json (npm run win -- -c.extraMetadata.tapalongServer=https://…).
-const built = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).tapalongServer;
-const FALLBACK = process.env.TAPALONG_SERVER ?? "http://127.0.0.1:8787";
-// A test installer has no server built in, so it asks the person building Tapalong for one.
-const mustAsk = () => app.isPackaged && !built && !process.env.TAPALONG_SERVER && !store.get("testServer");
-if (process.env.TAPALONG_DATA) app.setPath("userData", process.env.TAPALONG_DATA);
+// A finished app knows its server from package.json (npm run win -- -c.extraMetadata.besideServer=https://…).
+const built = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).besideServer;
+const FALLBACK = process.env.BESIDE_SERVER ?? "http://127.0.0.1:8787";
+// A test installer has no server built in, so it asks the person building Beside for one.
+const mustAsk = () => app.isPackaged && !built && !process.env.BESIDE_SERVER && !store.get("testServer");
+if (process.env.BESIDE_DATA) app.setPath("userData", process.env.BESIDE_DATA);
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let card, ring, tray, store, api, words, speech, session, text, side = "right", hiddenAway = false, last = { view: "home" };
@@ -63,7 +63,7 @@ function drawRing(view) {
 
 function makeWindows() {
   const web = { preload: join(here, "preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false };
-  card = new BrowserWindow({ width: 420, height: 620, show: false, frame: false, transparent: true, resizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true, title: "Tapalong", webPreferences: web });
+  card = new BrowserWindow({ width: 420, height: 620, show: false, frame: false, transparent: true, resizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true, title: "Beside", webPreferences: web });
   ring = new BrowserWindow({ show: false, frame: false, transparent: true, focusable: false, skipTaskbar: true, hasShadow: false, resizable: false, alwaysOnTop: true, enableLargerThanScreen: true, webPreferences: web });
   ring.setIgnoreMouseEvents(true);
   for (const w of [card, ring]) {
@@ -103,7 +103,7 @@ async function look() {
   return { width, height, bounds: b, image, small: await glance() };
 }
 
-/** A small picture without Tapalong's own windows, only for noticing that something changed. */
+/** A small picture without Beside's own windows, only for noticing that something changed. */
 async function glance() {
   const shot = await grab(480);
   const { width, height } = shot.img.getSize(), data = shot.img.toBitmap(), b = shot.d.bounds, k = width / b.width;
@@ -155,7 +155,7 @@ async function setLanguage(tag) {
   store.set("lang", tag);
   const menu = Menu.buildFromTemplate([
     { label: text.ask_button, click: () => { card.show(); tuck(false); } },
-    { label: `${text.close} Tapalong`, click: () => { app.quitting = true; app.quit(); } },
+    { label: `${text.close} Beside`, click: () => { app.quitting = true; app.quit(); } },
   ]);
   tray?.setContextMenu(menu);
 }
@@ -219,17 +219,17 @@ app.on("activate", () => { card.show(); tuck(false); });
 app.whenReady().then(async () => {
   const data = app.getPath("userData"), cacheDir = join(data, "words");
   mkdirSync(cacheDir, { recursive: true });
-  store = new Store(join(data, "tapalong.json"));
+  store = new Store(join(data, "beside.json"));
   api = new Api({ base: built ?? store.get("testServer") ?? FALLBACK, store });
   const bundledWords = app.isPackaged ? join(process.resourcesPath, "strings") : join(here, "../../shared/strings");
   words = new Words({ dir: bundledWords, cacheDir, api });
-  speech = new Speech(process.env.TAPALONG_SPEECH_DIR ?? join(data, "speech"));
+  speech = new Speech(process.env.BESIDE_SPEECH_DIR ?? join(data, "speech"));
   session = new Session({ look, think, show, watch });
 
   // Start in the computer's own language when we have it here, without waiting on the internet.
   const first = [store.get("lang"), ...app.getPreferredSystemLanguages(), "en"].find((l) => { try { return l && words.local(l); } catch { return false; } });
   const icon = join(here, "ui/icon.png");
-  if (existsSync(icon)) { tray = new Tray(nativeImage.createFromPath(icon).resize({ width: MAC ? 18 : 32 })); tray.setToolTip("Tapalong"); tray.on("click", () => { card.show(); tuck(false); }); }
+  if (existsSync(icon)) { tray = new Tray(nativeImage.createFromPath(icon).resize({ width: MAC ? 18 : 32 })); tray.setToolTip("Beside"); tray.on("click", () => { card.show(); tuck(false); }); }
   await setLanguage(first);
 
   electronSession.defaultSession.setPermissionRequestHandler((_w, permission, ok) => ok(permission === "media"));

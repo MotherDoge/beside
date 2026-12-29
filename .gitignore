@@ -21,4 +21,4 @@ local.properties
 ios/*.xcodeproj/
 ios/*/Info.plist
 ios/*/*.entitlements
-ios/Tapalong/Languages/
+ios/Beside/Languages/

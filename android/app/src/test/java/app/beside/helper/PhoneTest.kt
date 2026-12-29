@@ -1,4 +1,4 @@
-package app.tapalong.helper
+package app.beside.helper
 
 import android.app.Application
 import android.content.Context
@@ -34,10 +34,10 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w393dp-h851dp-xhdpi", application = TapalongApp::class)
+@Config(sdk = [34], qualifiers = "w393dp-h851dp-xhdpi", application = BesideApp::class)
 class PhoneTest {
-    private lateinit var app: TapalongApp
-    @Before fun start() { app = RuntimeEnvironment.getApplication() as TapalongApp }
+    private lateinit var app: BesideApp
+    @Before fun start() { app = RuntimeEnvironment.getApplication() as BesideApp }
 
     // ---- what is read from the screen ----------------------------------------------
     private fun node(cls: String, r: Rect, text: String? = null, set: AccessibilityNodeInfo.() -> Unit = {}) = AccessibilityNodeInfo.obtain().apply {
@@ -141,7 +141,7 @@ class PhoneTest {
         val s = Step.from(JSONObject("""{"kind":"tap","say":"Touch it","box":null,"type_text":null,"careful":true,"open":null}"""))
         assertNull(s.box); assertNull(s.typeText); assertTrue(s.careful)
         // The server's tests read this file, so both sides agree on the format.
-        System.getProperty("tapalong.out")?.let { File(it, "android-request.json").writeText(j.toString()) }
+        System.getProperty("beside.out")?.let { File(it, "android-request.json").writeText(j.toString()) }
     }
 
     // ---- pictures of every page, and that nothing is cut off -------------------------------
@@ -163,14 +163,14 @@ class PhoneTest {
         }
         val b = Bitmap.createBitmap(v.measuredWidth, v.measuredHeight, Bitmap.Config.ARGB_8888)
         Canvas(b).apply { drawColor(Color.LTGRAY); v.draw(this) }
-        val dir = File(System.getProperty("tapalong.out") ?: "build/pages").apply { mkdirs() }
+        val dir = File(System.getProperty("beside.out") ?: "build/pages").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     private fun card(lang: String, size: Float, show: Card.() -> Unit): Card {
         app.prefs.lang = lang; app.prefs.size = size; app.words.useLocal(lang)
         app.prefs.trustedName = "Ana"; app.prefs.trustedPhone = "555 0100"
-        val themed = android.view.ContextThemeWrapper(app, R.style.Tapalong)
+        val themed = android.view.ContextThemeWrapper(app, R.style.Beside)
         return Card(themed, Kit(themed, app.prefs, app.words), app.prefs, quiet).apply(show).apply { maxHeight = 1500 }
     }
 
@@ -195,10 +195,10 @@ class PhoneTest {
         fun page(n: String) = shoot(a.window.decorView, "app-$n", 786, 1702)
         org.robolectric.shadows.ShadowLooper.idleMainLooper(); page("1-language")
         press("English"); org.robolectric.shadows.ShadowLooper.idleMainLooper()
-        assertTrue("What Tapalong can see" in texts()); page("2-privacy")
+        assertTrue("What Beside can see" in texts()); page("2-privacy")
         press("I agree")
         assertTrue(app.prefs.agreed)
-        assertTrue("Let Tapalong see your screen" in texts()); page("3-see")
+        assertTrue("Let Beside see your screen" in texts()); page("3-see")
         press("Take me there")
         assertEquals("android.settings.ACCESSIBILITY_SETTINGS", shadowOf(a).nextStartedActivity.action)
     }

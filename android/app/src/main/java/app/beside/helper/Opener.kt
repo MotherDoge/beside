@@ -1,4 +1,4 @@
-package app.tapalong.helper
+package app.beside.helper
 
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -7,7 +7,7 @@ import android.net.Uri
 import android.provider.Settings
 import java.util.Locale
 
-/** The one thing Tapalong does by itself, and only when the person presses the button that says so. */
+/** The one thing Beside does by itself, and only when the person presses the button that says so. */
 class Opener(private val context: Context) {
     fun open(o: Open): Boolean {
         val intent = when (o.what) {
