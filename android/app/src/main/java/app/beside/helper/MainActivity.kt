@@ -3,6 +3,7 @@ package app.beside.helper
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
 import android.text.Editable
@@ -67,7 +68,7 @@ class MainActivity : Activity(), CoroutineScope by MainScope() {
         !prefs.langChosen -> language()
         !prefs.agreed -> privacy()
         !helperOn() -> see()
-        !prefs.micAsked && !Listener(this).allowed() -> hear()
+        !prefs.micAsked && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> hear()
         else -> home()
     }
 
@@ -125,7 +126,7 @@ class MainActivity : Activity(), CoroutineScope by MainScope() {
         page("language", kit.title(t["language"]), mine?.let { m -> kit.touch(m.own) { pick(m) } }, note, find, list)
     }
 
-    private fun privacy(): Unit = page("privacy", kit.title(t["privacy_title"]), kit.body(t["privacy_body"]),
+    private fun privacy(): Unit = page("privacy", kit.title(t["privacy_title"]), kit.body(t["privacy_do"]),
         kit.touch(t["agree"]) { prefs.agreed = true; HelperService.now?.changed(); next() }, kit.act(t["disagree"]) { moveTaskToBack(true) })
 
     private fun see(): Unit = page("see", kit.title(t["setup_see_title"]), kit.body(t["setup_see_body"]), kit.body(t["setup_see_steps"]),
@@ -152,7 +153,7 @@ class MainActivity : Activity(), CoroutineScope by MainScope() {
 
     private fun home(): Unit = page("home", kit.title(t["ready_title"]), kit.body(t["ready_body"]),
         // Out of the way first, so Beside looks at the phone and not at itself.
-        kit.touch(t["ask_button"], mic = true) { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); HelperService.now?.openCard() },
+        kit.touch(t["ask_button"], mic = true) { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); HelperService.now?.begin() },
         kit.act(t["settings"]) { settings() })
 
     private fun settings() {

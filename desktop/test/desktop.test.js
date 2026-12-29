@@ -8,58 +8,90 @@ import { changed, cover, overlaps, settledChange } from "../src/lib/picture.js";
 import { Api } from "../src/lib/api.js";
 import { Store } from "../src/lib/store.js";
 import { fileKey, languages } from "../src/lib/words.js";
-import { FILE_INFO, heard, pieces, whisperCode } from "../src/lib/speech.js";
-import { openThing } from "../src/lib/act.js";
+import { keys, openThing, press, scroll, write } from "../src/lib/act.js";
+import { wav } from "../src/lib/sound.js";
+import { Ear } from "../src/ui/ear.js";
 import { pickVoice } from "../src/ui/voice.js";
 
 const tick = () => new Promise((r) => setTimeout(r, 5));
 const step = (kind, say, more = {}) => ({ kind, say, box: null, type_text: null, careful: false, open: null, ...more });
-function rig(steps, watch = () => new Promise(() => {})) {
-  const views = [], asked = [];
-  const s = new Session({ look: async () => ({}), think: async (r) => { asked.push(structuredClone(r)); const x = steps.shift(); if (x instanceof Error) throw x; return x; }, show: (v) => views.push(v), watch });
-  return { s, views, asked };
+function rig(steps, more = {}) {
+  const views = [], asked = [], did = [];
+  const s = new Session({ look: async () => ({}), think: async (r) => { asked.push(structuredClone(r)); const x = steps.shift(); if (x instanceof Error) throw x; return x; },
+    act: async (x) => { did.push(x.say); return "done"; }, show: (v) => views.push(v), watch: () => new Promise(() => {}), ...more });
+  return { s, views, asked, did };
 }
 
-test("a task goes step by step and remembers what was said", async () => {
-  const { s, views, asked } = rig([step("tap", "one"), step("type", "two"), step("done", "three")]);
-  s.ask("Reply"); await tick();
-  await s.did().then(() => s.did());
-  assert.deepEqual(views.map((v) => v.view), ["thinking", "step", "thinking", "step", "thinking", "done"]);
-  assert.deepEqual(asked[2].history.map((h) => h.say), ["one", "two"]);
+test("it does the whole job by itself and knows what it did", async () => {
+  const { s, views, asked, did } = rig([step("open", "Opening Mail", { open: { what: "app", value: "Mail" } }), step("keys", "New mail", { keys: "cmd+n" }), step("done", "Ready")]);
+  await s.ask("Write");
+  assert.deepEqual(did, ["Opening Mail", "New mail"]);
+  assert.deepEqual(views.at(-1), { view: "done", step: step("done", "Ready") });
+  assert.deepEqual(asked[2].history, [{ say: "Opening Mail", result: "open app Mail: done" }, { say: "New mail", result: "keys cmd+n: done" }]);
 });
 
-test("when the screen changes it looks again, but not for ever", async () => {
-  const { s, asked } = rig(Array.from({ length: 20 }, (_, i) => step("tap", `s${i}`)), async () => {});
-  s.ask("x"); await tick(); await tick();
-  assert.equal(asked.length, 5);
-  s.did(); await tick();                       // the person did something: it may follow along again
-  assert.equal(asked.length, 10);
+test("sending waits for a yes, and a no is a no", async () => {
+  const send = step("tap", "Send it to Ana?", { careful: true, box: { x: 1, y: 2, w: 3, h: 4 } });
+  const a = rig([send, step("done", "Sent")]);
+  await a.s.ask("x");
+  assert.equal(a.views.at(-1).view, "confirm"); assert.deepEqual(a.did, []);
+  await a.s.yes(); await a.s.yes();
+  assert.deepEqual(a.did, ["Send it to Ana?"]);
+  assert.equal(a.asked[1].history[0].result, "they said yes, tap the place 1,2,3,4: done");
+  const b = rig([send, step("ask", "What then?")]);
+  await b.s.ask("x"); await b.s.no(); await b.s.yes();
+  assert.deepEqual(b.did, []);
+  assert.equal(b.asked[1].history[0].result, "they said no, so it was not done");
 });
 
-test("it never moves on by itself while the person writes, answers or decides", async () => {
-  for (const x of [step("type", "a"), step("ask", "a"), step("danger", "a"), step("answer", "a"), step("tap", "a", { open: { what: "app", value: "Mail" } })]) {
-    const { s, asked } = rig([x, step("done", "b")], async () => {});
-    s.ask("x"); await tick();
-    assert.equal(asked.length, 1, x.kind);
-  }
+test("it does not go on for ever", async () => {
+  const { s, views, did } = rig(Array.from({ length: 60 }, () => step("scroll", "x")));
+  await s.ask("x");
+  assert.equal(did.length, 40);
+  assert.deepEqual(views.at(-1), { view: "error", code: "stuck" });
 });
 
-test("stop wins over an answer that arrives late", async () => {
+test("a password is left to the person, and then it goes on", async () => {
+  let moved;
+  const { s, views, did } = rig([step("yours", "Write your password"), step("done", "In")], { watch: () => new Promise((r) => { moved = r; }) });
+  const all = s.ask("x"); await tick();
+  assert.equal(views.at(-1).view, "yours");
+  moved(); await all;
+  assert.equal(views.at(-1).view, "done"); assert.deepEqual(did, []);
+});
+
+test("stop wins over an answer or an action that ends late", async () => {
   let give;
-  const views = [];
-  const s = new Session({ look: async () => ({}), think: () => new Promise((r) => { give = r; }), show: (v) => views.push(v.view), watch: async () => {} });
-  s.ask("x"); await tick(); s.stop(); give(step("tap", "late")); await tick();
-  assert.deepEqual(views, ["thinking", "home"]);
+  const late = () => new Promise((r) => { give = r; });
+  const a = rig([], { think: late });
+  a.s.ask("x"); await tick(); a.s.stop(); give(step("tap", "late")); await tick();
+  assert.deepEqual(a.did, []); assert.equal(a.views.at(-1).view, "rest");
+  const b = rig([step("tap", "one"), step("tap", "two")], { act: late });
+  b.s.ask("x"); await tick(); b.s.stop(); give("done"); await tick();
+  assert.equal(b.asked.length, 1); assert.equal(b.views.at(-1).view, "rest");
 });
 
 test("an error can be tried again without losing the task", async () => {
-  const { s, views, asked } = rig([step("tap", "one"), Object.assign(new Error(), { code: "offline" }), step("done", "ok")]);
-  s.ask("x"); await tick(); await s.notFound();
+  const { s, views, asked } = rig([step("answer", "one"), Object.assign(new Error(), { code: "offline" }), step("done", "ok")]);
+  await s.ask("x"); await s.reply("and then?");
   assert.deepEqual(views.at(-1), { view: "error", code: "offline" });
   await s.retry();
   assert.equal(views.at(-1).view, "done");
-  assert.equal(asked[2].said, "I can't find it.");
+  assert.equal(asked[2].said, "and then?"); assert.equal(asked[2].task, "x");
   assert.equal(asked[2].history.length, 1);
+});
+
+test("the mouse and the keyboard get the right orders, and the clipboard is put back", async () => {
+  const log = [], n = Object.fromEntries(["moveMouse", "mouseClick", "keyTap", "scrollMouse"].map((k) => [k, (...a) => log.push([k, ...a.flat()].join(" "))]));
+  let clip = "mine";
+  const clipboard = { readText: () => clip, writeText: (x) => { clip = x; log.push(`clip ${x}`); } };
+  await press({ x: 1.4, y: 2.6 }, { button: "right" }, n);
+  await write({ x: 5, y: 5 }, "नमस्ते", { clipboard, submit: true }, n);
+  keys("ctrl+shift+t", n);
+  await scroll({ x: 9, y: 9 }, "down", n);
+  const main = process.platform === "darwin" ? "command" : "control";
+  assert.deepEqual(log.slice(0, -1), ["moveMouse 1 3", "mouseClick right false", "moveMouse 5 5", "mouseClick left false", `keyTap a ${main}`, "clip नमस्ते", `keyTap v ${main}`, "clip mine", "keyTap enter", "keyTap t control shift", "moveMouse 9 9"]);
+  assert.match(log.at(-1), /^scrollMouse 0 -\d+$/);
 });
 
 test("notices real changes, not a blinking cursor, and waits for things to settle", async () => {
@@ -102,23 +134,22 @@ test("a broken settings file is a fresh start, not a crash", () => {
   assert.equal(new Store(f).get("lang", "en"), "en");
 });
 
-test("languages map to the right words, voice and speech model", () => {
+test("languages map to the right words and voice", () => {
   assert.equal(fileKey("zh-TW"), "zh-Hant"); assert.equal(fileKey("zh-CN"), "zh"); assert.equal(fileKey("pt-BR"), "pt"); assert.equal(fileKey("sr-Latn"), "sr-Latn");
   const all = languages(["en", "hi", "zh-Hant"], "en");
   assert.ok(all.length > 100); assert.equal(all.find((l) => l.code === "hi").own, "हिन्दी"); assert.ok(all.slice(0, 3).every((l) => l.bundled));
-  assert.equal(whisperCode("fil-PH"), "tl");
   const v = [{ lang: "en-US", localService: true }, { lang: "pt-PT", localService: true }, { lang: "pt-BR", localService: false }];
   assert.equal(pickVoice(v, "pt-BR").lang, "pt-PT"); assert.equal(pickVoice(v, "hi-IN"), null);
-  for (const f of ["encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"]) assert.match(FILE_INFO[f].sha256, /^[0-9a-f]{64}$/);
 });
 
-test("silence is not speech, and long speech is cut where it is quiet", () => {
-  const R = 16000, tone = (s) => Float32Array.from({ length: s * R }, (_, i) => Math.sin(i / 5) * 0.2);
-  assert.equal(heard(new Float32Array(R * 3)), false); assert.equal(heard(tone(1)), true);
-  const long = tone(50); long.fill(0, 24 * R, 25 * R);
-  const p = pieces(long);
-  assert.equal(p.reduce((n, x) => n + x.length, 0), long.length);
-  assert.ok(p.every((x) => x.length <= 28 * R)); assert.ok(p[0].length > 24 * R && p[0].length < 25 * R);
+test("silence is never sent, and a pause in a sentence is not the end", () => {
+  const ear = (...parts) => { const e = new Ear(); for (const [n, l] of parts) for (let i = 0; i < n && !e.finished; i++) e.hear(l); return e; };
+  assert.equal(ear([5, 0.002], [20, 0.06], [12, 0.002]).finished, false);
+  const said = ear([5, 0.002], [20, 0.06], [18, 0.002]); assert.ok(said.finished && said.spoken);
+  const quiet = ear([80, 0.002]); assert.ok(quiet.finished && !quiet.spoken);
+  assert.ok(ear([900, 0.2]).finished);
+  const w = wav(Float32Array.from([0, 1, -1]));
+  assert.equal(w.length, 50); assert.equal(w.readInt16LE(46), 32767); assert.match(w.toString("base64"), /^UklGR/);
 });
 
 test("opening things only ever opens the safe kind", async () => {

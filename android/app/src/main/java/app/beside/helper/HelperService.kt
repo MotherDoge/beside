@@ -3,11 +3,13 @@ package app.beside.helper
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock.uptimeMillis
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -17,60 +19,63 @@ import android.view.WindowManager.LayoutParams.*
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityEvent.*
 import android.view.accessibility.AccessibilityWindowInfo
-import android.widget.ImageView
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
- * The yellow button at the edge of the screen, the card and the ring.
+ * The small button at the edge of the screen, the words next to it, and the
+ * ring for a step only the person can do.
  *
- * It looks when the person asks and while it is helping with what they asked,
- * and at no other time. It never presses, swipes or types in another app.
+ * It looks, listens and presses while it is doing what the person asked, and
+ * at no other time. Sending, buying, deleting and the like wait for a yes.
  */
-class HelperService : AccessibilityService(), CardActions {
+class HelperService : AccessibilityService(), PanelActions {
     private val app get() = application as BesideApp
     private val prefs get() = app.prefs
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var wm: WindowManager
     private lateinit var kit: Kit
-    private lateinit var card: Card
-    private lateinit var bubble: View
+    private lateinit var panel: Panel
+    private lateinit var bubble: Bubble
     private lateinit var ring: Ring
     private lateinit var session: Session
     private lateinit var speaker: Speaker
     private lateinit var listener: Listener
+    private lateinit var hands: Hands
     private lateinit var opener: Opener
     private var target: Rect? = null
     private var up = false
+    private var leaving: Job? = null
 
     // ---- life -------------------------------------------------------------------
     override fun onServiceConnected() {
         wm = getSystemService(WindowManager::class.java)
         kit = Kit(this, prefs, app.words)
         speaker = Speaker(this, prefs)
-        listener = Listener(this)
+        listener = Listener(this, scope, app.api::hear)
         opener = Opener(this)
-        val eyes = Eyes(this, ::screen)
-        session = Session(scope, look = { unseen { eyes.look() } }, think = app.api::step, watch = ::watch, show = ::show)
+        hands = Hands(this, opener, ::screen, ::aside)
+        val eyes = Eyes(this, ::screen, ::mine)
+        session = Session(scope, look = { delay(100); eyes.look() }, think = app.api::step,
+            act = { s, look -> var how = ""; settle(s.kind) { how = hands.act(s, look) }; how }, watch = ::watch, show = ::show)
         ring = Ring(this)
-        card = Card(this, kit, prefs, this)
-        bubble = makeBubble()
-        wm.addView(ring, params(MATCH_PARENT, MATCH_PARENT, FLAG_NOT_TOUCHABLE or FLAG_LAYOUT_NO_LIMITS))
-        wm.addView(card, params(cardWidth(), WRAP_CONTENT))
-        wm.addView(bubble, params(kit.dp(76), kit.dp(76)).apply { gravity = Gravity.TOP or Gravity.END; y = screen().height() * 3 / 5 })
-        ring.visibility = View.GONE; card.visibility = View.GONE
-        // Until the person has agreed to what Beside sees, there is nothing to press.
-        bubble.visibility = bubbleNow()
+        panel = Panel(this, kit, prefs, this)
+        bubble = Bubble(this).also(::touchable)
+        wm.addView(ring, params(MATCH_PARENT, MATCH_PARENT, FLAG_NOT_TOUCHABLE))
+        wm.addView(panel, params(1, 1))
+        wm.addView(bubble, params(kit.dp(BUBBLE), kit.dp(BUBBLE)))
+        ring.visibility = View.GONE; panel.visibility = View.GONE
         up = true
         now = this
+        rest()
         if (MainActivity.waitingForSwitch) {
             MainActivity.waitingForSwitch = false
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
@@ -84,35 +89,32 @@ class HelperService : AccessibilityService(), CardActions {
         up = false
         if (now === this) now = null
         scope.cancel(); listener.cancel(); speaker.close()
-        listOf(ring, card, bubble).forEach { runCatching { wm.removeViewImmediate(it) } }
+        listOf(ring, panel, bubble).forEach { runCatching { wm.removeViewImmediate(it) } }
     }
     override fun onInterrupt() = speaker.hush()
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); if (up) place() }
 
-    /** One yellow thing at a time: during setup the page has its own. */
+    /** Until the person has agreed there is nothing to press, and during setup the page has its own yellow button. */
     private fun bubbleNow() = if (prefs.agreed && !MainActivity.busy) View.VISIBLE else View.GONE
 
     /** Language, size or consent changed in the app. */
     fun changed() {
         if (!up) return
-        if (card.visibility != View.VISIBLE) bubble.visibility = bubbleNow()
+        if (panel.visibility != View.VISIBLE) bubble.visibility = bubbleNow()
         bubble.contentDescription = app.words["bubble_label"]
     }
 
-    fun openCard() {
-        if (!up || !prefs.agreed) return
-        app.words.useLocal(prefs.lang)
-        card.home(); showCard(null)
-    }
+    /** The same as pressing the button. */
+    fun begin() { if (up && prefs.agreed) { app.words.useLocal(prefs.lang); talk() } }
 
     // ---- windows ----------------------------------------------------------------
     private fun params(w: Int, h: Int, more: Int = 0) = WindowManager.LayoutParams(w, h, TYPE_ACCESSIBILITY_OVERLAY,
-        FLAG_NOT_FOCUSABLE or FLAG_NOT_TOUCH_MODAL or FLAG_LAYOUT_IN_SCREEN or more, PixelFormat.TRANSLUCENT).apply {
-        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        FLAG_NOT_FOCUSABLE or FLAG_NOT_TOUCH_MODAL or FLAG_LAYOUT_IN_SCREEN or FLAG_LAYOUT_NO_LIMITS or more, PixelFormat.TRANSLUCENT).apply {
+        gravity = Gravity.TOP or Gravity.LEFT
         title = "Beside"
+        windowAnimations = 0
         if (Build.VERSION.SDK_INT >= 30) layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
     }
-
-    private fun cardWidth() = minOf(screen().width() - kit.dp(16), kit.dp(560))
 
     private fun screen(): Rect = if (Build.VERSION.SDK_INT >= 30) Rect(wm.maximumWindowMetrics.bounds)
         else android.util.DisplayMetrics().let { @Suppress("DEPRECATION") wm.defaultDisplay.getRealMetrics(it); Rect(0, 0, it.widthPixels, it.heightPixels) }
@@ -131,60 +133,102 @@ class HelperService : AccessibilityService(), CardActions {
         return r
     }
 
-    private fun showCard(at: Rect?) {
-        target = at
-        bubble.visibility = View.GONE
-        card.visibility = View.VISIBLE
-        place()
-    }
-
+    /** Puts the button at its edge and the words next to it, clear of the thing the person has to touch. */
     private fun place() {
-        if (card.visibility != View.VISIBLE) return
-        val free = free()
-        val spot = Place.card(free, target, kit.dp(22))
-        card.maxHeight = spot.maxHeight
-        val p = card.layoutParams as WindowManager.LayoutParams
-        p.width = cardWidth()
-        p.gravity = (if (spot.top) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
-        p.y = if (spot.top) free.top else screen().bottom - free.bottom
-        wm.updateViewLayout(card, p)
+        if (!up) return
+        val all = screen(); val free = free()
+        val size = kit.dp(BUBBLE); val gap = kit.dp(4)
+        val left = prefs.bubbleLeft
+        val open = panel.visibility == View.VISIBLE
+        var top = (all.height() * prefs.bubbleAt).toInt().coerceIn(free.top, maxOf(free.top, free.bottom - size))
+        // At rest it is partly over the edge, out of the way.
+        val tuck = if (open) -kit.dp(2) else kit.dp(9)
+        val p = panel.layoutParams as WindowManager.LayoutParams
+        if (open) {
+            val room = minOf(all.width() - size - gap * 3, kit.dp(400))
+            panel.measure(View.MeasureSpec.makeMeasureSpec(room, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(free.height(), View.MeasureSpec.AT_MOST))
+            p.width = if (panel.writing != null) room else panel.measuredWidth
+            p.height = panel.measuredHeight
+            p.y = Place.top(free, top + size / 2, p.height, target, kit.dp(20))
+            p.x = if (left) size + gap else all.width() - size - gap - p.width
+            top = top.coerceIn(minOf(p.y, p.y + p.height - size), maxOf(p.y, p.y + p.height - size))
+            p.flags = if (panel.untouchable) p.flags or FLAG_NOT_TOUCHABLE else p.flags and FLAG_NOT_TOUCHABLE.inv()
+            p.flags = if (panel.writing != null) p.flags and FLAG_NOT_FOCUSABLE.inv() else p.flags or FLAG_NOT_FOCUSABLE
+            p.flags = if (bubble.mode == Bubble.Mode.WORKING) p.flags or FLAG_KEEP_SCREEN_ON else p.flags and FLAG_KEEP_SCREEN_ON.inv()
+            p.softInputMode = if (panel.writing != null) SOFT_INPUT_STATE_ALWAYS_VISIBLE or SOFT_INPUT_ADJUST_NOTHING else SOFT_INPUT_STATE_UNSPECIFIED
+            wm.updateViewLayout(panel, p)
+        }
+        val b = bubble.layoutParams as WindowManager.LayoutParams
+        b.x = if (left) -tuck else all.width() - size + tuck
+        b.y = top
+        wm.updateViewLayout(bubble, b)
     }
 
-    private fun toBubble() {
-        ring.visibility = View.GONE
-        card.visibility = View.GONE
+    /** Shows what [fill] puts in the panel. */
+    private fun say(mode: Bubble.Mode, at: Rect? = null, fill: Panel.() -> Unit) {
+        leaving?.cancel()
+        target = at
+        bubble.mode = mode
+        bubble.contentDescription = app.words[if (mode == Bubble.Mode.WORKING) "stop" else if (mode == Bubble.Mode.LISTENING) "finished_talking" else "bubble_label"]
+        bubble.visibility = View.VISIBLE
+        panel.fill()
+        panel.visibility = View.VISIBLE
+        place()
+        listen()
+        panel.writing?.requestFocus()
+    }
+
+    /** Only the small button. */
+    private fun rest() {
+        leaving?.cancel()
+        ring.visibility = View.GONE; panel.visibility = View.GONE
+        target = null
+        bubble.mode = Bubble.Mode.IDLE
+        bubble.contentDescription = app.words["bubble_label"]
         bubble.visibility = bubbleNow()
         speaker.hush(); listener.cancel()
+        // The panel must not hold the keyboard once it is gone.
+        (panel.layoutParams as WindowManager.LayoutParams).let { it.flags = it.flags or FLAG_NOT_FOCUSABLE; wm.updateViewLayout(panel, it) }
+        place(); listen()
     }
 
-    /** Beside takes itself off the screen for the moment it looks, so the picture shows what the person was looking at. */
-    private suspend fun <T> unseen(look: suspend () -> T): T {
-        ring.visibility = View.GONE; card.visibility = View.INVISIBLE; bubble.visibility = View.GONE
-        writing(false)
-        try { delay(180); return look().also { card.visibility = View.VISIBLE } }
-        catch (e: CancellationException) { throw e }   // stopped, or a new question: whoever did that decides what shows
-        catch (e: Exception) { card.visibility = View.VISIBLE; throw e }
+    /** For the moment of a real touch, Beside's own windows let it through. */
+    private fun aside(on: Boolean) {
+        if (!up) return
+        for (v in listOf(bubble, panel)) {
+            val p = v.layoutParams as WindowManager.LayoutParams
+            p.flags = if (on || (v === panel && panel.untouchable)) p.flags or FLAG_NOT_TOUCHABLE else p.flags and FLAG_NOT_TOUCHABLE.inv()
+            wm.updateViewLayout(v, p)
+        }
+    }
+
+    private fun mine() = listOf(bubble, panel).filter { it.visibility == View.VISIBLE }.map { v ->
+        val at = IntArray(2).also(v::getLocationOnScreen); Rect(at[0], at[1], at[0] + v.width, at[1] + v.height)
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun makeBubble() = ImageView(this).apply {
-        val b = kit.shape(R.color.yellow, R.color.ink, 4, 38)
-        background = b
-        setImageResource(R.drawable.mic); val p = kit.dp(17); setPadding(p, p, p, p)
-        contentDescription = app.words["bubble_label"]
-        setOnClickListener { openCard() }
-        // It can be moved up and down, out of the way. A shaky touch still counts as a touch.
-        val slop = ViewConfiguration.get(context).scaledTouchSlop * 2
-        var from = 0f; var start = 0; var moved = false
-        setOnTouchListener { v, e ->
-            val lp = layoutParams as WindowManager.LayoutParams
+    private fun touchable(b: Bubble) {
+        b.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            when (b.mode) { Bubble.Mode.IDLE -> begin(); Bubble.Mode.LISTENING -> listener.finish(); Bubble.Mode.WORKING -> close() }
+        }
+        // It can be moved, to either side. A shaky touch still counts as a touch.
+        val slop = ViewConfiguration.get(this).scaledTouchSlop * 2
+        var fromX = 0f; var fromY = 0f; var x = 0; var y = 0; var moved = false
+        b.setOnTouchListener { v, e ->
+            val lp = v.layoutParams as WindowManager.LayoutParams
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { from = e.rawY; start = lp.y; moved = false }
+                MotionEvent.ACTION_DOWN -> { fromX = e.rawX; fromY = e.rawY; x = lp.x; y = lp.y; moved = false }
                 MotionEvent.ACTION_MOVE -> {
-                    if (abs(e.rawY - from) > slop) moved = true
-                    if (moved) { lp.y = (start + e.rawY - from).toInt().coerceIn(kit.dp(40), screen().height() - kit.dp(140)); wm.updateViewLayout(v, lp) }
+                    if (hypot(e.rawX - fromX, e.rawY - fromY) > slop) moved = true
+                    if (moved) { lp.x = (x + e.rawX - fromX).toInt(); lp.y = (y + e.rawY - fromY).toInt(); wm.updateViewLayout(v, lp) }
                 }
-                MotionEvent.ACTION_UP -> if (!moved) v.performClick()
+                MotionEvent.ACTION_UP -> if (moved) {
+                    prefs.bubbleLeft = e.rawX < screen().width() / 2
+                    prefs.bubbleAt = (lp.y.toFloat() / screen().height()).coerceIn(0f, 1f)
+                    place()
+                } else v.performClick()
+                MotionEvent.ACTION_CANCEL -> place()
             }
             true
         }
@@ -195,111 +239,101 @@ class HelperService : AccessibilityService(), CardActions {
         if (!up) return
         ring.visibility = View.GONE
         when (v) {
-            is Showing.Idle -> toBubble()
-            is Showing.Thinking -> { speaker.hush(); card.thinking(v.asked); showCard(target) }
-            is Showing.Error -> { card.error(v.code); showCard(null) }
+            is Showing.Idle -> rest()
+            is Showing.Working -> { speaker.hush(); say(Bubble.Mode.WORKING) { working(v.doing) } }
+            is Showing.Confirm -> { say(Bubble.Mode.IDLE) { confirm(v.step) }; aloud(v.step.say) }
+            is Showing.Error -> say(Bubble.Mode.IDLE) { error(v.code) }
             is Showing.Shown -> {
-                val at = v.step.box?.let { b -> v.look?.let { b.scaled(it.scale) } }
-                card.shown(v.step)
-                showCard(at?.let { Rect(it.x, it.y, it.right, it.bottom) })
+                val s = v.step
+                val at = s.box?.let { b -> v.look?.let { b.scaled(it.scale) } }
+                say(Bubble.Mode.IDLE, at?.let { Rect(it.x, it.y, it.right, it.bottom) }) { shown(s) }
                 if (at != null) { ring.visibility = View.VISIBLE; ring.point(at) }
-                if (prefs.readAloud) sayAgain()
+                aloud(if (s.kind == "danger") "${app.words["danger_title"]} ${s.say}" else s.say)
+                // "All done" goes away by itself, when there has been time to read it.
+                if (s.kind == "done") leaving = scope.launch { delay(5000L + s.say.length * 90L); close() }
             }
         }
     }
+    private fun aloud(words: String) { if (prefs.readAloud) speaker.say(words) }
 
-    // ---- noticing that the step was done --------------------------------------------
+    // ---- noticing that something happened --------------------------------------------
     private var acted: CompletableDeferred<Unit>? = null
-    private var writing = false
-    private var waitingFor: String? = null
     private var lastChange = 0L
 
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         if (!up || e.packageName == packageName) return
         lastChange = uptimeMillis()
-        val did = when (e.eventType) {
-            TYPE_WINDOW_STATE_CHANGED -> true
-            TYPE_VIEW_CLICKED -> waitingFor != "open"
-            TYPE_VIEW_SCROLLED -> waitingFor == "scroll"
-            TYPE_WINDOW_CONTENT_CHANGED -> waitingFor == "wait"
-            else -> false
-        }
-        if (did) acted?.complete(Unit)
-        if (e.eventType == TYPE_WINDOWS_CHANGED) place()   // the keyboard came or went
+        if (e.eventType == TYPE_WINDOW_STATE_CHANGED || e.eventType == TYPE_VIEW_CLICKED) acted?.complete(Unit)
+        if (e.eventType == TYPE_WINDOWS_CHANGED && panel.writing != null) place()   // the keyboard came or went
     }
 
-    /** Comes back when the person has done the step and the screen has stopped moving. */
-    private suspend fun watch(step: Step, look: Look) = settle(step.kind, null) {}
+    /** Comes back when the person has done something and the screen has stopped moving. */
+    private suspend fun watch() {
+        val gate = CompletableDeferred<Unit>().also { acted = it }
+        listen()
+        try { gate.await(); still(5000) } finally { if (acted === gate) acted = null; listen() }
+    }
 
-    /** Does [start], waits for something to happen (at most [limit] ms), then for the screen to be still. */
-    private suspend fun settle(kind: String, limit: Long?, start: () -> Unit) {
-        val gate = CompletableDeferred<Unit>().also { acted = it; waitingFor = kind }
+    /** Does [action], then waits for the screen to be still. Another app needs longer to come up. */
+    private suspend fun settle(kind: String, action: suspend () -> Unit) {
+        val gate = CompletableDeferred<Unit>().also { acted = it }
         listen()
         try {
-            start()
-            if (limit == null) gate.await() else withTimeoutOrNull(limit) { gate.await() }
-            val began = uptimeMillis()
-            do delay(150) while (uptimeMillis() - lastChange < 700 && uptimeMillis() - began < 5000)
-        } finally { if (acted === gate) { acted = null; waitingFor = null; listen() } }
+            action()
+            if (kind == "open") withTimeoutOrNull(4000) { gate.await() }
+            delay(250)
+            still(3500)
+        } finally { if (acted === gate) acted = null }
     }
 
-    /** Outside a step, Android tells Beside only that a window opened, and Beside does nothing with that. */
+    private suspend fun still(limit: Long) {
+        val began = uptimeMillis()
+        do delay(100) while (uptimeMillis() - lastChange < 450 && uptimeMillis() - began < limit)
+    }
+
+    /** At rest, Android tells Beside only that a window opened, and Beside does nothing with that. */
     private fun listen() {
         val info = serviceInfo ?: return
-        val on = acted != null || writing
-        info.eventTypes = if (on) TYPE_VIEW_CLICKED or TYPE_VIEW_SCROLLED or TYPE_WINDOW_STATE_CHANGED or TYPE_WINDOW_CONTENT_CHANGED or TYPE_WINDOWS_CHANGED
+        val on = acted != null || panel.writing != null || bubble.mode == Bubble.Mode.WORKING
+        val want = if (on) TYPE_VIEW_CLICKED or TYPE_VIEW_SCROLLED or TYPE_WINDOW_STATE_CHANGED or TYPE_WINDOW_CONTENT_CHANGED or TYPE_WINDOWS_CHANGED
             else TYPE_WINDOW_STATE_CHANGED
+        if (info.eventTypes == want) return
+        info.eventTypes = want
         serviceInfo = info
     }
 
-    // ---- the buttons on the card ------------------------------------------------------
-    override fun ask(q: String) = session.ask(q)
-    override fun reply(q: String) = session.reply(q)
+    // ---- the buttons in the panel -----------------------------------------------------
+    override fun yes() = session.yes()
+    override fun no() = session.no()
     override fun did() = session.did()
-    override fun notFound() = session.notFound()
     override fun retry() = session.retry()
-    override fun stop() = session.stop()
-    override fun open(o: Open) {
-        // A slow phone needs seconds to show the other app. Look when it is there, not before.
-        scope.launch {
-            var ok = false
-            settle("open", 8000) { ok = opener.open(o); if (!ok) acted?.complete(Unit) }
-            session.opened(ok)
-        }
-    }
-    override fun sayAgain() {
-        val s = session.step ?: return
-        speaker.say(if (s.kind == "danger") "${app.words["danger_title"]} ${s.say}" else s.say)
-    }
-    override fun callTrusted() { opener.open(Open("dial", prefs.trustedPhone)); toBubble() }
+    override fun close() = session.stop()
+    override fun callTrusted() { opener.open(Open("dial", prefs.trustedPhone)); close() }
+    override fun send(q: String) { listener.cancel(); session.reply(q) }
 
-    override fun talk(send: (String) -> Unit) {
+    override fun write() = write(null)
+    private fun write(note: String?) {
+        session.pause(); listener.cancel(); speaker.hush()
+        ring.visibility = View.GONE
+        say(Bubble.Mode.IDLE) { typed(note) }
+    }
+
+    override fun talk() {
         session.pause()
         ring.visibility = View.GONE
         speaker.hush()
+        say(Bubble.Mode.LISTENING) { listening() }
         listener.start(prefs.lang, object : Listener.Heard {
-            override fun level(l: Float) = card.level(l)
+            override fun level(l: Float) { bubble.level = l }
+            override fun working() = say(Bubble.Mode.WORKING) { working(null) }
             override fun words(text: String) = send(text)
-            override fun nothing(listened: Boolean) { card.heardNothing(listened, send); place() }
+            override fun nothing(listened: Boolean) = if (listened) say(Bubble.Mode.IDLE) { error("no_speech") } else write(app.words["err_mic"])
+            override fun trouble(code: String) = say(Bubble.Mode.IDLE) { error(if (code == "limit" || code == "offline") code else "no_speech") }
         })
-    }
-    override fun finishTalking() = listener.finish()
-    override fun stopTalking() = listener.cancel()
-
-    override fun writing(on: Boolean) {
-        if (!up) return
-        val p = card.layoutParams as? WindowManager.LayoutParams ?: return
-        val flags = if (on) p.flags and FLAG_NOT_FOCUSABLE.inv() else p.flags or FLAG_NOT_FOCUSABLE
-        if (flags == p.flags) return
-        p.flags = flags
-        p.softInputMode = if (on) SOFT_INPUT_STATE_ALWAYS_VISIBLE or SOFT_INPUT_ADJUST_PAN else SOFT_INPUT_STATE_UNSPECIFIED
-        writing = on
-        if (on) session.pause()
-        listen()
-        wm.updateViewLayout(card, p)
     }
 
     companion object {
+        private const val BUBBLE = 62
         /** The running helper, or null when it is turned off in the phone's settings. */
         var now: HelperService? = null
             private set

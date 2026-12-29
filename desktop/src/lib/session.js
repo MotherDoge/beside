@@ -1,81 +1,111 @@
-// One request for help, from the question to "all done". No Electron in here:
-// everything that touches the computer or the network is passed in, so the
-// whole flow can be tested.
+// One request, from the question to "all done": look, choose, act, and look
+// again. No Electron in here: everything that touches the computer or the
+// network is passed in, so the whole flow can be tested.
 
-/** Steps after which the screen changing means the person has done it. */
-const MOVES_ON = new Set(["tap", "scroll", "wait"]);
+const ACTIONS = new Set(["open", "tap", "double", "hold", "type", "keys", "scroll", "wait"]);
+/** Something has gone wrong if it takes this many. Don't go on for ever at someone's expense. */
+const MOST = 40;
 
 export class Session {
   /**
-   * @param d.look    () => screen          a picture of the screen, or null when it can't be seen
+   * @param d.look    () => screen          a picture of the screen
    * @param d.think   (request, signal) => step
-   * @param d.show    (view) => void        what the card and the ring should show
-   * @param d.watch   (screen, signal) => Promise<void>   resolves when the screen has changed and settled
+   * @param d.act     (step, screen, signal) => how it went, in a few words, once the screen has settled
+   * @param d.watch   (screen, signal) => Promise<void>   resolves when the person has done something
+   * @param d.show    (view) => void
    */
   constructor(d) { this.d = d; this.reset(); }
 
   reset() {
-    this.abort?.abort();
-    this.abort = null; this.task = null; this.history = []; this.step = null; this.screen = null; this.autoLooks = 0;
+    this.pause();
+    this.task = null; this.history = []; this.step = null; this.screen = null; this.alone = 0; this.asking = false; this.doing = null;
   }
+  /** The person has started to speak or write: don't move on under their hands. */
+  pause() { this.abort?.abort(); this.abort = null; }
 
-  async ask(task) {
-    this.reset();
-    this.task = task;
-    await this.#next();
-  }
+  ask(task) { this.reset(); this.task = task; return this.#next(); }
 
-  /** The person says something while a task is under way. */
-  async reply(said) {
+  /** The person says something while a task is under way, or right after it. */
+  reply(said) {
     if (!this.task) return this.ask(said);
     this.#record(`they said: ${said}`);
-    await this.#next({ said });
+    return this.#next(said);
   }
 
+  yes() {
+    if (!this.asking) return;
+    this.asking = false; this.alone = 0;
+    return this.#run(async (signal) => { await this.#do(this.step, "they said yes, ", signal); await this.#follow(null, signal); });
+  }
+  no() { if (this.asking) { this.#record("they said no, so it was not done"); return this.#next("No, don't do that."); } }
   did() { this.#record("they say they did it"); return this.#next(); }
-  opened(ok) { this.#record(ok ? "they pressed the button and it opened" : "it could not be opened"); return this.#next(); }
-  helped() { this.#record("Beside did it for them, at their request"); return this.#next(); }
-  notFound() { this.#record("they could not find it"); return this.#next({ said: "I can't find it." }); }
-  retry() { return this.#next(this.lastExtra); }
+  retry() { return this.#next(this.lastSaid); }
+  stop() { this.reset(); this.d.show({ view: "rest" }); }
 
-  stop() { this.reset(); this.d.show({ view: "home" }); }
-
-  #record(result, person = true) {
+  #record(result) {
     if (this.step) this.history.push({ say: this.step.say, result });
-    this.step = null;
-    if (person) this.autoLooks = 0;
+    this.step = null; this.asking = false; this.alone = 0;
   }
 
-  async #next(extra = {}) {
+  #next(said = null) {
+    if (!this.task) return;
+    this.lastSaid = said; this.doing = null;
+    return this.#run((signal) => this.#follow(said, signal));
+  }
+
+  async #run(what) {
     this.abort?.abort();
-    const abort = (this.abort = new AbortController());
-    const live = () => this.abort === abort && !abort.signal.aborted;
-    this.lastExtra = extra;
-    this.d.show({ view: "thinking" });
-    let step;
-    try {
-      this.screen = await this.d.look();
-      if (!live()) return;
-      step = await this.d.think({ task: this.task, history: this.history, screen: this.screen, ...extra }, abort.signal);
-    } catch (e) {
-      if (live()) this.d.show({ view: "error", code: e.code ?? "busy" });
-      return;
+    const { signal } = (this.abort = new AbortController());
+    // Whatever was stopped shows nothing more: whoever stopped it decides what is on show.
+    try { await what(signal); }
+    catch (e) { if (!signal.aborted) this.d.show({ view: "error", code: e.code ?? "busy" }); }
+  }
+
+  async #follow(said, signal) {
+    for (;;) {
+      this.d.show({ view: "working", doing: this.doing });
+      const screen = await this.d.look();
+      signal.throwIfAborted();
+      this.screen = screen;
+      const step = await this.d.think({ task: this.task, history: this.history, screen, ...(said && { said }) }, signal);
+      signal.throwIfAborted();
+      this.step = step;
+      said = this.lastSaid = null;
+      if (ACTIONS.has(step.kind)) {
+        if (step.careful) { this.asking = true; this.d.show({ view: "confirm", step }); return; }
+        if (++this.alone > MOST) throw Object.assign(new Error("stuck"), { code: "stuck" });
+        await this.#do(step, "", signal);
+      } else if (step.kind === "yours") {
+        this.d.show({ view: "yours", step, screen });
+        if (++this.alone > MOST) return;
+        await this.d.watch(screen, signal);
+        signal.throwIfAborted();
+        this.history.push({ say: step.say, result: "the screen changed after this" });
+        this.step = null;
+      } else { this.d.show({ view: step.kind, step }); return; }
     }
-    if (!live()) return;
-    this.step = step;
-    if (step.kind === "done" || step.kind === "answer" || step.kind === "danger") {
-      // Finished, but a follow-up question still knows what was being done.
-      this.d.show({ view: step.kind, step });
-      return;
-    }
-    this.d.show({ view: "step", step, screen: this.screen });
-    // Looking again by itself is a kindness, not something to do forever: a
-    // video or a clock on the page must not run up requests all day.
-    if (!this.screen || !MOVES_ON.has(step.kind) || step.open || this.autoLooks >= 4) return;
-    try { await this.d.watch(this.screen, abort.signal); } catch { return; }
-    if (!live()) return;
-    this.autoLooks++;
-    this.#record("the screen changed after this", false);
-    await this.#next();
+  }
+
+  async #do(step, before, signal) {
+    this.doing = step.say;
+    this.d.show({ view: "working", doing: step.say });
+    let how;
+    try { how = await this.d.act(step, this.screen, signal); }
+    catch (e) { signal.throwIfAborted(); if (e.code) throw e; how = "it did not work"; }
+    signal.throwIfAborted();
+    this.history.push({ say: step.say, result: `${before}${describe(step)}: ${how}` });
+    this.step = null;
+  }
+}
+
+/** What was pressed, for the next choice: the words on show say only what it is for. */
+function describe(s) {
+  const at = s.box ? ` the place ${s.box.x},${s.box.y},${s.box.w},${s.box.h}` : "";
+  switch (s.kind) {
+    case "open": return `open ${s.open?.what} ${s.open?.value?.slice(0, 80)}`;
+    case "type": return `type "${(s.type_text ?? "").slice(0, 60)}" in${at}${s.submit ? " and press Enter" : ""}`;
+    case "keys": return `keys ${s.keys}`;
+    case "scroll": return `scroll ${s.direction}`;
+    default: return `${s.kind}${at}`;
   }
 }

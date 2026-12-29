@@ -2,7 +2,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { makeServer } from "./app.ts";
-import { claudeApi, claudeCli, openRouter } from "./model.ts";
+import { claudeApi, claudeCli, openRouter, openRouterEars } from "./model.ts";
 
 const dev = process.env.BESIDE_PROVIDER === "claude-cli";
 const secret = process.env.BESIDE_SECRET;
@@ -20,6 +20,7 @@ const port = num("PORT") ?? 8787;
 const steps = num("BESIDE_STEPS_PER_DEVICE"), total = num("BESIDE_STEPS_PER_DAY");
 const server = makeServer({
   model: dev ? claudeCli() : routed ? openRouter(routed) : claudeApi(),
+  ...(routed && { ears: openRouterEars(routed) }),
   viaOpenRouter: !dev && !!routed,
   secret: secret ?? randomBytes(32).toString("hex"),
   cacheDir: process.env.BESIDE_CACHE ?? join(tmpdir(), "beside-strings"),

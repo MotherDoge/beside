@@ -7,7 +7,7 @@ import android.net.Uri
 import android.provider.Settings
 import java.util.Locale
 
-/** The one thing Beside does by itself, and only when the person presses the button that says so. */
+/** Opens an app, a page, the settings, or the phone app with a number filled in. */
 class Opener(private val context: Context) {
     fun open(o: Open): Boolean {
         val intent = when (o.what) {

@@ -1,5 +1,6 @@
 package app.beside.helper
 
+import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -11,14 +12,19 @@ data class Box(val x: Int, val y: Int, val w: Int, val h: Int) {
     fun touches(o: Box) = x < o.right && o.x < right && y < o.bottom && o.y < bottom
 }
 
-data class Element(val id: Int, val role: String, val label: String, val box: Box)
+/** [node] stays on the phone: it is the thing itself, to press it. */
+data class Element(val id: Int, val role: String, val label: String, val box: Box, val node: AccessibilityNodeInfo? = null)
 
-/** One look at the screen. Boxes in [elements] and in the answer are in picture pixels; [scale] turns them back. */
-class Look(val width: Int, val height: Int, val scale: Float, val app: String?, val jpeg: String?, val elements: List<Element>)
+/**
+ * One look at the screen. Boxes in [elements] and in the answer are in picture pixels; [scale] turns them back.
+ * [guarded]: Android is asking to install something or to allow something, so every press needs the person's yes.
+ */
+class Look(val width: Int, val height: Int, val scale: Float, val app: String?, val jpeg: String?, val elements: List<Element>, val guarded: Boolean = false)
 
 data class Open(val what: String, val value: String)
 
-data class Step(val kind: String, val say: String, val box: Box?, val typeText: String?, val careful: Boolean, val open: Open?) {
+data class Step(val kind: String, val say: String, val box: Box?, val typeText: String?, val careful: Boolean, val open: Open?,
+                val targetId: Int? = null, val direction: String = "down", val submit: Boolean = false) {
     companion object {
         fun from(j: JSONObject) = Step(
             kind = j.getString("kind"),
@@ -27,6 +33,9 @@ data class Step(val kind: String, val say: String, val box: Box?, val typeText: 
             typeText = if (j.isNull("type_text")) null else j.getString("type_text"),
             careful = j.optBoolean("careful"),
             open = j.optJSONObject("open")?.let { Open(it.getString("what"), it.getString("value")) },
+            targetId = if (j.isNull("target_id")) null else j.getInt("target_id"),
+            direction = j.optString("direction", "down"),
+            submit = j.optBoolean("submit"),
         )
     }
 }
@@ -35,7 +44,7 @@ data class Past(val say: String, val result: String)
 
 class Question(val task: String, val said: String?, val history: List<Past>, val look: Look?) {
     fun json(lang: String): JSONObject = JSONObject()
-        .put("lang", lang).put("platform", "android").put("task", task).putOpt("said", said)
+        .put("lang", lang).put("platform", "android").put("mode", "do").put("task", task).putOpt("said", said)
         .put("history", JSONArray(history.map { JSONObject().put("say", it.say).put("result", it.result) }))
         .put("screen", look?.let { l ->
             JSONObject().put("width", l.width).put("height", l.height).putOpt("app", l.app).putOpt("image", l.jpeg)

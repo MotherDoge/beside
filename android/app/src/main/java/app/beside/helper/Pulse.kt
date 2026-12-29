@@ -7,24 +7,47 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.view.View
-import kotlin.math.PI
-import kotlin.math.sin
+import android.graphics.drawable.Drawable
 
-/** Waiting and listening: one slow circle, the same shape that points at things. */
-class Pulse(context: Context, private val hearing: Boolean) : View(context) {
+/**
+ * The small button at the edge of the screen. It shows what Beside is doing:
+ * a microphone, a circle that grows with the voice, or a line going round
+ * while it works, with a square in the middle that stops it.
+ */
+class Bubble(context: Context) : View(context) {
+    enum class Mode { IDLE, LISTENING, WORKING }
     private val u = resources.displayMetrics.density
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 11 * u; color = context.getColor(R.color.pine) }
-    private val start = System.nanoTime()
+    private fun pen(c: Int, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = width * u; color = context.getColor(c); strokeCap = Paint.Cap.ROUND }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.yellow) }
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.ink) }
+    private val edge = pen(R.color.ink, 2.5f)
+    private val track = pen(R.color.ink, 6f)
+    private val line = pen(R.color.yellow, 4f)
+    private val halo = Paint(fill).apply { alpha = 110 }
+    private val mic: Drawable = context.getDrawable(R.drawable.mic)!!
+    var mode = Mode.IDLE
+        set(v) { field = v; level = 0f; alpha = if (v == Mode.IDLE) 0.88f else 1f; invalidate() }
     var level = 0f
-        set(v) { field += (v - field) * 0.5f; invalidate() }
+        set(v) { field = if (v == 0f) 0f else field + (v - field) * 0.5f; invalidate() }
 
-    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (124 * u).toInt())
     override fun onDraw(c: Canvas) {
-        val still = !ValueAnimator.areAnimatorsEnabled()
-        val k = if (hearing) 0.72f + level * 0.28f else if (still) 1f else 0.9f + 0.1f * sin((System.nanoTime() - start) / 1e9 * 2 * PI / 2.4).toFloat()
-        c.drawCircle(width / 2f, height / 2f, 48 * u * k, line)
-        if (!hearing && !still && isAttachedToWindow) postInvalidateOnAnimation()
+        val x = width / 2f; val y = height / 2f
+        val r = 23 * u
+        if (mode == Mode.LISTENING) c.drawCircle(x, y, r + 8 * u * level, halo)
+        c.drawCircle(x, y, r, fill)
+        if (mode == Mode.WORKING) {
+            val still = !ValueAnimator.areAnimatorsEnabled()
+            val turn = if (still) 0f else (System.nanoTime() / 1_000_000 % 1100) / 1100f * 360
+            c.drawCircle(x, y, r + 3 * u, track)
+            c.drawArc(x - r - 3 * u, y - r - 3 * u, x + r + 3 * u, y + r + 3 * u, turn, 110f, false, line)
+            c.drawRoundRect(x - 7 * u, y - 7 * u, x + 7 * u, y + 7 * u, 2 * u, 2 * u, ink)
+            if (!still && isAttachedToWindow) postInvalidateOnAnimation()
+        } else {
+            c.drawCircle(x, y, r, edge)
+            val m = (13 * u).toInt()
+            mic.setBounds(x.toInt() - m, y.toInt() - m, x.toInt() + m, y.toInt() + m)
+            mic.draw(c)
+        }
     }
 }
 

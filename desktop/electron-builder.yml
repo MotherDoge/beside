@@ -11,12 +11,10 @@ extraResources:
   - { from: ../shared/strings, to: strings }
 asarUnpack:
   - "**/*.node"
-  - "**/sherpa-onnx-*/**"
 win:
   icon: src/ui/icon.png
   target: [{ target: nsis, arch: [x64] }]
   files:
-    - "!node_modules/{sherpa-onnx-linux-*,sherpa-onnx-darwin-*}/**"
     - "!node_modules/@nut-tree-fork/{libnut-linux,libnut-darwin}/**"
 # One double-click: no questions, no folders to choose, no administrator password.
 nsis:
@@ -30,14 +28,13 @@ mac:
   category: public.app-category.utilities
   target: [{ target: dmg, arch: [universal] }]
   # Both kinds of Mac get every file; each loads its own.
-  x64ArchFiles: "**/{sherpa-onnx-darwin-*,libnut-darwin}/**"
+  x64ArchFiles: "**/libnut-darwin/**"
   hardenedRuntime: true
   gatekeeperAssess: false
   extendInfo:
     NSMicrophoneUsageDescription: Beside listens to your question after you press the button.
     NSScreenCaptureUsageDescription: Beside looks at the screen when you ask for help.
   files:
-    - "!node_modules/{sherpa-onnx-linux-*,sherpa-onnx-win-*}/**"
     - "!node_modules/@nut-tree-fork/{libnut-linux,libnut-win32}/**"
 dmg:
   artifactName: Beside.dmg

@@ -28,5 +28,7 @@ export class Api {
   }
 
   step(request, signal) { return this.#withDevice("/v1/step", { method: "POST", body: JSON.stringify(request) }, signal); }
+  /** The words in a recording (WAV, base64), or "" when there were none. */
+  async hear(lang, wav) { return String((await this.#withDevice("/v1/hear", { method: "POST", body: JSON.stringify({ lang, wav }) })).text ?? "").trim(); }
   strings(lang) { return this.#withDevice(`/v1/strings?lang=${encodeURIComponent(lang)}`, {}); }
 }

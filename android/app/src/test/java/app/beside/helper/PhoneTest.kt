@@ -79,16 +79,35 @@ class PhoneTest {
         assertTrue(Eyes.encode(Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888), 50, 50).startsWith("/9j/"))
     }
 
-    // ---- where the card goes ----------------------------------------------------------
-    @Test fun `the card never covers the thing to touch`() {
+    @Test fun `Beside is painted over in the picture, and does not hide that a screen is private`() {
+        val b = Bitmap.createBitmap(200, 400, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLACK) }
+        Canvas(b).drawRect(50f, 100f, 150f, 200f, android.graphics.Paint().apply { color = Color.YELLOW })
+        Eyes.cover(b, listOf(Rect(50, 100, 150, 200)), Color.BLACK)
+        assertTrue(Eyes.allBlack(b))
+    }
+
+    @Test fun `a changed button is known by its words`() {
+        val button = node("android.view.ViewGroup", Rect(0, 100, 500, 200)) { isClickable = true }
+        shadowOf(button).addChild(node("android.widget.TextView", Rect(10, 110, 400, 190), "Send"))
+        assertEquals("Send", Elements.label(button))
+    }
+
+    @Test fun `a recording is a WAV file the server takes`() {
+        val w = Listener.wav(ByteArray(3200))
+        assertEquals(3244, w.size)
+        assertTrue(android.util.Base64.encodeToString(w, android.util.Base64.NO_WRAP).startsWith("UklGR"))
+    }
+
+    // ---- where the words go -----------------------------------------------------------
+    @Test fun `the words never cover the thing to touch`() {
         val free = Rect(0, 80, 1080, 2200)
-        for (y in 80..2100 step 60) {
+        for (y in 80..2100 step 60) for (middle in listOf(100, 700, 1400, 2150)) {
             val target = Rect(100, y, 400, y + 100)
-            val spot = Place.card(free, target, 40)
-            val card = if (spot.top) Rect(0, free.top, 1080, free.top + spot.maxHeight) else Rect(0, free.bottom - spot.maxHeight, 1080, free.bottom)
-            assertFalse("at $y", Rect.intersects(card, target))
-            assertTrue(spot.maxHeight > 900)
+            val top = Place.top(free, middle, 500, target, 40)
+            assertFalse("at $y", Rect.intersects(Rect(0, top, 1080, top + 500), target))
+            assertTrue(top >= free.top && top + 500 <= free.bottom)
         }
+        assertEquals(450, Place.top(free, 700, 500, null, 40))
     }
 
     // ---- words ------------------------------------------------------------------------
@@ -139,23 +158,24 @@ class PhoneTest {
         assertFalse(j.has("said"))
         assertEquals("[1,2,3,4]", j.getJSONObject("screen").getJSONArray("elements").getJSONObject(0).getJSONArray("box").toString())
         val s = Step.from(JSONObject("""{"kind":"tap","say":"Touch it","box":null,"type_text":null,"careful":true,"open":null}"""))
-        assertNull(s.box); assertNull(s.typeText); assertTrue(s.careful)
+        assertNull(s.box); assertNull(s.typeText); assertTrue(s.careful); assertNull(s.targetId)
+        val a = Step.from(JSONObject("""{"kind":"type","say":"Writing","box":null,"type_text":"hi","careful":false,"open":null,"target_id":3,"direction":"up","submit":true}"""))
+        assertEquals(listOf<Any?>(3, "up", true), listOf(a.targetId, a.direction, a.submit))
+        assertEquals("do", j.getString("mode"))
         // The server's tests read this file, so both sides agree on the format.
         System.getProperty("beside.out")?.let { File(it, "android-request.json").writeText(j.toString()) }
     }
 
     // ---- pictures of every page, and that nothing is cut off -------------------------------
-    private val quiet = object : CardActions {
-        override fun ask(q: String) {} ; override fun reply(q: String) {} ; override fun did() {} ; override fun notFound() {}
-        override fun open(o: Open) {} ; override fun retry() {} ; override fun stop() {} ; override fun sayAgain() {}
-        override fun talk(send: (String) -> Unit) {} ; override fun finishTalking() {} ; override fun stopTalking() {}
-        override fun callTrusted() {} ; override fun writing(on: Boolean) {}
+    private val quiet = object : PanelActions {
+        override fun talk() {} ; override fun write() {} ; override fun send(q: String) {} ; override fun yes() {} ; override fun no() {}
+        override fun did() {} ; override fun retry() {} ; override fun close() {} ; override fun callTrusted() {}
     }
 
     private fun words(v: View): List<TextView> = when (v) { is TextView -> listOf(v); is ViewGroup -> (0 until v.childCount).flatMap { words(v.getChildAt(it)) }; else -> emptyList() }
 
     private fun shoot(v: View, name: String, w: Int = 754, max: Int = 1500) {
-        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(max, View.MeasureSpec.AT_MOST))
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, if (v is Panel) View.MeasureSpec.AT_MOST else View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(max, View.MeasureSpec.AT_MOST))
         v.layout(0, 0, v.measuredWidth, v.measuredHeight)
         for (t in words(v).filter { it !is EditText }) {
             val l = t.layout ?: continue
@@ -167,24 +187,27 @@ class PhoneTest {
         File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun card(lang: String, size: Float, show: Card.() -> Unit): Card {
+    private fun panel(lang: String, size: Float, show: Panel.() -> Unit): Panel {
         app.prefs.lang = lang; app.prefs.size = size; app.words.useLocal(lang)
         app.prefs.trustedName = "Ana"; app.prefs.trustedPhone = "555 0100"
         val themed = android.view.ContextThemeWrapper(app, R.style.Beside)
-        return Card(themed, Kit(themed, app.prefs, app.words), app.prefs, quiet).apply(show).apply { maxHeight = 1500 }
+        return Panel(themed, Kit(themed, app.prefs, app.words), app.prefs, quiet).apply(show)
     }
+    private fun step(kind: String, say: String) = Step(kind, say, null, null, false, null)
 
-    @Test fun `draws the card in several languages and sizes`() {
-        shoot(card("en", 1f) { home() }, "card-home-en")
-        shoot(card("en", 1f) { shown(Step("tap", "Touch the green button with the white phone on it, at the bottom.", Box(0, 0, 1, 1), null, false, null)) }, "card-step-en")
-        shoot(card("es", 1f) { shown(Step("tap", "Esto envía la foto a María. Si es correcto, toque la flecha azul.", null, null, true, null)) }, "card-careful-es")
-        shoot(card("hi", 1.2f) { shown(Step("type", "सफ़ेद डिब्बे में यह लिखिए।", null, "नमस्ते", false, null)) }, "card-type-hi")
-        shoot(card("ar", 1f) { shown(Step("danger", "هذه الرسالة تطلب رمزًا سريًا. لا ترسله لأحد.", null, null, false, null)) }, "card-danger-ar")
-        shoot(card("ta", 1.45f) { shown(Step("tap", "கீழே உள்ள பச்சை பொத்தானைத் தொடுங்கள்.", null, null, false, null)) }, "card-step-ta-largest")
-        shoot(card("de", 1.45f) { shown(Step("tap", "Drücken Sie auf den großen Knopf.", null, null, false, Open("settings", "wifi"))) }, "card-open-de-largest")
-        shoot(card("en", 1f) { thinking("Make the writing bigger") }, "card-thinking-en")
-        shoot(card("en", 1f) { typed({}) }, "card-type-en")
-        shoot(card("en", 1f) { error("screen") }, "card-error-en")
+    @Test fun `draws the words in several languages and sizes`() {
+        fun one(name: String, lang: String = "en", size: Float = 1f, show: Panel.() -> Unit) = shoot(panel(lang, size, show), "panel-$name", 636)
+        one("working") { working("Opening YouTube") }
+        one("looking") { working(null) }
+        one("listening") { listening() }
+        one("confirm") { confirm(step("tap", "Send this photo to Maria Lopez?")) }
+        one("confirm-ta-largest", "ta", 1.45f) { confirm(step("tap", "இந்தப் படத்தை மரியாவுக்கு அனுப்பவா?")) }
+        one("ask-de-largest", "de", 1.45f) { shown(step("ask", "An welche Maria soll ich es schicken?")) }
+        one("answer") { shown(step("answer", "Your train leaves at 6:40 from platform 3.")) }
+        one("danger-ar", "ar") { shown(step("danger", "هذه الرسالة تطلب رمزًا سريًا. لا ترسله لأحد.")) }
+        one("yours-hi", "hi", 1.2f) { shown(step("yours", "यहाँ अपना पासवर्ड लिखिए।")) }
+        one("error") { error("offline") }
+        one("write") { typed(null) }
     }
 
     @Test fun `walks through first start in order`() {
@@ -198,7 +221,7 @@ class PhoneTest {
         assertTrue("What Beside can see" in texts()); page("2-privacy")
         press("I agree")
         assertTrue(app.prefs.agreed)
-        assertTrue("Let Beside see your screen" in texts()); page("3-see")
+        assertTrue("Let Beside use your screen" in texts()); page("3-see")
         press("Take me there")
         assertEquals("android.settings.ACCESSIBILITY_SETTINGS", shadowOf(a).nextStartedActivity.action)
     }

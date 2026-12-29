@@ -4,6 +4,9 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityService.ScreenshotResult
 import android.accessibilityservice.AccessibilityService.TakeScreenshotCallback
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
 import android.os.Build
 import android.util.Base64
@@ -17,20 +20,23 @@ import java.io.ByteArrayOutputStream
 import kotlin.coroutines.resume
 
 /** Takes one look at the screen: a picture (Android 11 and later) and the list of what is on it. */
-class Eyes(private val service: AccessibilityService, private val screen: () -> Rect) {
+class Eyes(private val service: AccessibilityService, private val screen: () -> Rect,
+           /** Where Beside's own button and words are just now. */
+           private val mine: () -> List<Rect>) {
 
     suspend fun look(): Look {
         val area = screen()
         val windows = service.windows.filter { it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }.sortedByDescending { it.layer }
         val roots = windows.mapNotNull { it.root }
-        val app = service.rootInActiveWindow?.packageName?.toString()?.let(::appName)
+        val pkg = service.rootInActiveWindow?.packageName?.toString()
         val elements = withContext(Dispatchers.Default) { Elements.of(roots, area) }
         val picture = if (Build.VERSION.SDK_INT >= 30) capture() else null
         if (picture == null && elements.isEmpty()) throw Trouble("screen")
 
         val k = if (picture == null) 1f else minOf(1f, LONGEST / maxOf(area.width(), area.height()).toFloat())
         val jpeg = picture?.let { withContext(Dispatchers.Default) { encode(it, (area.width() * k).toInt(), (area.height() * k).toInt()) } }
-        return Look((area.width() * k).toInt(), (area.height() * k).toInt(), 1 / k, app, jpeg, elements.map { it.copy(box = it.box.scaled(k)) })
+        return Look((area.width() * k).toInt(), (area.height() * k).toInt(), 1 / k, pkg?.let(::appName), jpeg, elements.map { it.copy(box = it.box.scaled(k)) },
+            guarded = pkg != null && GUARDED.any { it in pkg })
     }
 
     private fun appName(pkg: String) = try {
@@ -41,7 +47,14 @@ class Eyes(private val service: AccessibilityService, private val screen: () -> 
     private suspend fun capture(): Bitmap? {
         repeat(4) {
             when (val r = shot()) {
-                is Bitmap -> return if (allBlack(r)) throw Trouble("screen") else r
+                is Bitmap -> {
+                    // Beside stays on the screen while it works, and is painted over in the picture.
+                    val own = mine()
+                    cover(r, own, Color.BLACK)
+                    if (allBlack(r)) throw Trouble("screen")
+                    cover(r, own, Color.GRAY)
+                    return r
+                }
                 AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT -> delay(400)
                 // The app keeps this screen private. Its words are left alone too.
                 AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW -> throw Trouble("screen")
@@ -55,7 +68,7 @@ class Eyes(private val service: AccessibilityService, private val screen: () -> 
     private suspend fun shot(): Any = suspendCancellableCoroutine { c ->
         service.takeScreenshot(Display.DEFAULT_DISPLAY, service.mainExecutor, object : TakeScreenshotCallback {
             override fun onSuccess(s: ScreenshotResult) {
-                val soft = s.hardwareBuffer.use { b -> Bitmap.wrapHardwareBuffer(b, s.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false) }
+                val soft = s.hardwareBuffer.use { b -> Bitmap.wrapHardwareBuffer(b, s.colorSpace)?.copy(Bitmap.Config.ARGB_8888, true) }
                 if (c.isActive) c.resume(soft ?: AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERNAL_ERROR)
             }
             override fun onFailure(code: Int) { if (c.isActive) c.resume(code) }
@@ -64,6 +77,10 @@ class Eyes(private val service: AccessibilityService, private val screen: () -> 
 
     companion object {
         private const val LONGEST = 1400f
+        /** Android's own pages that install apps and hand out permissions. */
+        private val GUARDED = listOf("packageinstaller", "permissioncontroller")
+
+        fun cover(b: Bitmap, places: List<Rect>, colour: Int) = Canvas(b).run { val p = Paint().apply { color = colour }; places.forEach { drawRect(it, p) } }
 
         fun encode(b: Bitmap, w: Int, h: Int): String {
             val out = ByteArrayOutputStream()

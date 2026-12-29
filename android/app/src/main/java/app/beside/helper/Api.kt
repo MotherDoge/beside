@@ -14,6 +14,10 @@ class Api(private val base: () -> String, private val prefs: Prefs) {
         return try { Step.from(r) } catch (_: JSONException) { throw Trouble("busy") }
     }
 
+    /** [wav] in base64. The words that were said, or nothing. */
+    suspend fun hear(wav: String): String =
+        withDevice("POST", "/v1/hear", JSONObject().put("lang", prefs.lang).put("wav", wav).toString()).optString("text").trim()
+
     suspend fun strings(lang: String): JSONObject = withDevice("GET", "/v1/strings?lang=$lang", null)
 
     private suspend fun withDevice(method: String, path: String, body: String?): JSONObject {

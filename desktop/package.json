@@ -2,7 +2,7 @@
   "name": "beside",
   "productName": "Beside",
   "version": "0.1.0",
-  "description": "A patient helper that shows you what to press, one step at a time.",
+  "description": "Say what you want, and Beside does it on your computer.",
   "author": "Beside",
   "private": true,
   "type": "module",
@@ -18,8 +18,7 @@
     "electron-builder": "^26.18.0"
   },
   "dependencies": {
-    "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.0",
-    "sherpa-onnx-node": "^2.0.4"
+    "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.0"
   },
   "optionalDependencies": {
     "@nut-tree-fork/libnut-darwin": "^2.7.5",

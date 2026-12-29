@@ -24,19 +24,23 @@ object Elements {
     private fun walk(n: AccessibilityNodeInfo, screen: Rect, inFront: List<Rect>, out: MutableList<Element>, depth: Int) {
         if (out.size >= MAX || depth > 60 || !n.isVisibleToUser) return
         val r = Rect().also(n::getBoundsInScreen)
-        val acts = n.isClickable || n.isLongClickable || n.isEditable || n.isCheckable
+        val acts = acts(n)
         val own = own(n)
-        // A button's words are often in a child: give them to the button, and don't list them twice.
-        val label = if (acts && own.isEmpty()) inside(n) else own
+        val label = label(n)
         val shown = r.intersect(screen) && r.width() >= 4 && r.height() >= 4 && inFront.none { it.contains(r.centerX(), r.centerY()) }
         if (shown && (label.isNotEmpty() || (acts && n.childCount == 0)))
-            out += Element(out.size + 1, role(n), label.take(160), Box(r.left, r.top, r.width(), r.height()))
+            out += Element(out.size + 1, role(n), label.take(160), Box(r.left, r.top, r.width(), r.height()), n)
         for (i in 0 until n.childCount) {
             val c = n.getChild(i) ?: continue
             val saidAlready = acts && own.isEmpty() && !(c.isClickable || c.isEditable || c.isCheckable) && c.childCount == 0
             if (!saidAlready) walk(c, screen, inFront, out, depth + 1)
         }
     }
+
+    private fun acts(n: AccessibilityNodeInfo) = n.isClickable || n.isLongClickable || n.isEditable || n.isCheckable
+
+    /** A button's words are often in a child: give them to the button, and don't list them twice. */
+    fun label(n: AccessibilityNodeInfo): String = own(n).ifEmpty { if (acts(n)) inside(n) else "" }
 
     private fun own(n: AccessibilityNodeInfo): String {
         val hint = n.hintText?.toString().orEmpty()

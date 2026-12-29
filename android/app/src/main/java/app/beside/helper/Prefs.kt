@@ -11,7 +11,11 @@ class Prefs(context: Context) {
     /** Test builds only: the address of the server being tried out. */
     var server: String? get() = p.getString("server", null) ; set(v) = p.edit { putString("server", v) }
     val langChosen get() = p.contains("lang")
-    var agreed: Boolean get() = p.getBoolean("agreed", false) ; set(v) = p.edit { putBoolean("agreed", v) }
+    /** To Beside seeing, hearing and pressing. An older yes was only to seeing. */
+    var agreed: Boolean get() = p.getBoolean("agreedToActing", false) ; set(v) = p.edit { putBoolean("agreedToActing", v) }
+    /** Where the person put the button: which side, and how far down (0 to 1). */
+    var bubbleLeft: Boolean get() = p.getBoolean("bubbleLeft", false) ; set(v) = p.edit { putBoolean("bubbleLeft", v) }
+    var bubbleAt: Float get() = p.getFloat("bubbleAt", 0.62f) ; set(v) = p.edit { putFloat("bubbleAt", v) }
     var micAsked: Boolean get() = p.getBoolean("micAsked", false) ; set(v) = p.edit { putBoolean("micAsked", v) }
     var size: Float get() = p.getFloat("size", 1f) ; set(v) = p.edit { putFloat("size", v) }
     var readAloud: Boolean get() = p.getBoolean("readAloud", true) ; set(v) = p.edit { putBoolean("readAloud", v) }

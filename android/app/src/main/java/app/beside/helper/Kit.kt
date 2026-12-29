@@ -81,6 +81,15 @@ class Kit(val context: Context, private val prefs: Prefs, val words: Words) {
         setOnClickListener { press() }
     }
 
+    /** A button in the small panel. Yellow is the one that goes on. */
+    fun key(s: String, yellow: Boolean = false, press: () -> Unit) = act(s, if (yellow) R.color.ink else R.color.pine, press).apply {
+        style(17f, true, if (yellow) R.color.ink else R.color.pine)
+        background = pressable(shape(if (yellow) R.color.yellow else R.color.paper, if (yellow) R.color.ink else R.color.pine, 2, 24))
+        minHeight = dp(48); minimumHeight = minHeight; minWidth = 0; minimumWidth = 0; setPadding(dp(14), dp(6), dp(14), dp(6))
+        textAlignment = View.TEXT_ALIGNMENT_CENTER
+    }
+    fun line(s: String, ink: Int = R.color.ink, heavy: Boolean = false) = TextView(context).apply { text = s; style(17f, heavy, ink) }
+
     /** The one yellow button on a page: the thing to do next. */
     fun touch(s: String, mic: Boolean = false, press: () -> Unit) = act(s, R.color.ink, press).apply {
         style(23f, true)

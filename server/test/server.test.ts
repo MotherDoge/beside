@@ -7,8 +7,8 @@ import { createServer as httpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import Anthropic from "@anthropic-ai/sdk";
 import { makeServer } from "../src/app.ts";
-import { Busy, claudeApi, Declined, openRouter, type Ask } from "../src/model.ts";
-import { checkLang, checkRequest, checkStep } from "../src/protocol.ts";
+import { Busy, claudeApi, Declined, openRouter, openRouterEars, type Ask } from "../src/model.ts";
+import { checkLang, checkRequest, checkStep, schemaFor } from "../src/protocol.ts";
 import { english, translate } from "../src/strings.ts";
 
 const screen = { width: 400, height: 800, elements: [{ id: 3, role: "button", label: "Send", box: [300, 700, 80, 60] }] };
@@ -174,4 +174,56 @@ test("through OpenRouter: its key, its names, Anthropic only", async () => {
   assert.deepEqual(seen.body.provider, { only: ["anthropic"] });
   assert.equal(seen.body.output_config.format.type, "json_schema");
   api.close();
+});
+
+const kindsOf = (r: object) => (schemaFor(checkRequest(r)) as any).properties.kind.enum as string[];
+
+test("each device is offered only what it can do", async () => {
+  assert.ok(!kindsOf(good).includes("back"));                              // an app from before Beside pressed things itself
+  assert.ok(!kindsOf({ ...good, platform: "ios", mode: "do" }).includes("back"));   // an iPhone never allows it
+  const phone = kindsOf({ ...good, mode: "do" }), computer = kindsOf({ ...good, mode: "do", platform: "mac" });
+  assert.ok(phone.includes("back") && !phone.includes("keys"));
+  assert.ok(computer.includes("keys") && !computer.includes("back"));
+  const { body: { token } } = await call(base, "/v1/device");
+  next = { ...answer, kind: "back" };
+  assert.equal((await call(base, "/v1/step", token, good)).status, 502);
+  assert.equal((await call(base, "/v1/step", token, { ...good, mode: "do" })).status, 200);
+  assert.match(last!.system, /you do it for them/);
+});
+
+test("an action names the element to press, and only shortcuts that are shortcuts", () => {
+  const phone = checkRequest({ ...good, mode: "do" }), mac = checkRequest({ ...good, mode: "do", platform: "mac" });
+  const s = checkStep({ ...answer, kind: "type", type_text: "hi", submit: true }, phone);
+  assert.deepEqual([s.target_id, s.submit, s.direction, s.careful], [3, true, "down", true]);
+  assert.equal(checkStep({ ...answer, target_id: 99 }, phone).target_id, null);
+  assert.equal(checkStep({ ...answer, kind: "danger" }, phone).target_id, null);
+  assert.equal(checkStep(answer, checkRequest(good)).submit, undefined);
+  for (const [k, want] of [["Cmd+L", "cmd+l"], ["ctrl+shift+t", "ctrl+shift+t"], ["escape", "escape"], ["cmd+l; rm", null], ["hello", null], [null, null]])
+    assert.equal(checkStep({ ...answer, kind: "keys", keys: k }, mac).keys, want);
+});
+
+test("a voice becomes words, through a company that keeps no recordings", async () => {
+  let seen: any, status = 200;
+  const api = httpServer(async (req, res) => {
+    let b = ""; for await (const c of req) b += c;
+    seen = { url: req.url, key: req.headers.authorization, body: JSON.parse(b) };
+    res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ text: " open my photos " }));
+  });
+  await new Promise<void>((r) => api.listen(0, "127.0.0.1", r));
+  const [s, b] = await start({ heardPerDay: 3, ears: openRouterEars("k", `http://127.0.0.1:${(api.address() as AddressInfo).port}/api`) });
+  const token = (await call(b, "/v1/device")).body.token, wav = Buffer.from("RIFF....WAVE").toString("base64");
+  assert.equal((await call(b, "/v1/hear", undefined, { lang: "hi-IN", wav })).status, 401);
+  assert.equal((await call(b, "/v1/hear", token, { lang: "hi-IN", wav: "AAAA" })).status, 400);
+  assert.deepEqual((await call(b, "/v1/hear", token, { lang: "hi-IN", wav })).body, { text: "open my photos" });
+  assert.equal(seen.url, "/api/v1/audio/transcriptions");
+  assert.equal(seen.key, "Bearer k");
+  assert.equal(seen.body.language, "hi");
+  assert.equal(seen.body.provider.zdr, true);
+  await call(b, "/v1/hear", token, { lang: "en-GB", wav });
+  assert.equal("language" in seen.body, false);
+  status = 500;
+  assert.equal((await call(b, "/v1/hear", token, { lang: "en", wav })).body.error, "busy");
+  assert.equal((await call(b, "/v1/hear", token, { lang: "en", wav })).status, 503);   // the day's limit
+  assert.equal((await call(base, "/v1/hear", token, { lang: "en", wav })).status, 501);
+  s.close(); api.close();
 });

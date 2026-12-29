@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Beside looks and points. It cannot perform gestures, and it says honestly
-     that it is not a tool for a disability (isAccessibilityTool), so Google
-     Play applies its ordinary rules. Events are switched on only while helping. -->
+<!-- Beside looks, presses and types while it does what the person asked for.
+     Events are switched on only then. isAccessibilityTool stays false: Google
+     decides who may say otherwise, see store/play.md. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric|feedbackSpoken"
     android:accessibilityFlags="flagRetrieveInteractiveWindows|flagReportViewIds"
-    android:canPerformGestures="false"
+    android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
     android:canTakeScreenshot="true"
     android:description="@string/access_description"

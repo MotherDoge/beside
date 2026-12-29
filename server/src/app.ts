@@ -1,14 +1,14 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { readFileSync } from "node:fs";
-import { BadRequest, STEP_SCHEMA, checkLang, checkRequest, checkStep } from "./protocol.ts";
-import { SYSTEM, userText } from "./prompt.ts";
-import { Busy, Declined, type Model } from "./model.ts";
+import { BadRequest, checkLang, checkRequest, checkSound, checkStep, schemaFor } from "./protocol.ts";
+import { systemFor, userText } from "./prompt.ts";
+import { Busy, Declined, type Ears, type Model } from "./model.ts";
 import { DailyLimit, Devices } from "./limits.ts";
 import { StringStore } from "./strings.ts";
 
 export interface Config {
-  model: Model; secret: string; cacheDir: string;
-  stepsPerDevice?: number; stepsPerDay?: number; devicesPerAddress?: number; languagesPerDay?: number;
+  model: Model; ears?: Ears; secret: string; cacheDir: string;
+  stepsPerDevice?: number; stepsPerDay?: number; heardPerDay?: number; devicesPerAddress?: number; languagesPerDay?: number;
   trustProxy?: boolean;
   /** A header that only the host in front of us can set, such as cf-connecting-ip. */
   addressHeader?: string;
@@ -29,6 +29,7 @@ export function makeServer(c: Config): Server {
   const devices = new Devices(c.secret);
   const perDevice = new DailyLimit(c.stepsPerDevice ?? 150);
   const total = new DailyLimit(c.stepsPerDay ?? 5000);     // the ceiling on a day's bill
+  const heard = new DailyLimit(c.heardPerDay ?? 2000);
   const newDevices = new DailyLimit(c.devicesPerAddress ?? 20);
   const languages = new DailyLimit(c.languagesPerDay ?? 60);
   const strings = new StringStore(c.model, c.cacheDir);
@@ -60,8 +61,15 @@ export function makeServer(c: Config): Server {
       const step = checkRequest(await readJson(req));
       if (!perDevice.take(device)) throw new Refuse(429, "limit");
       if (!total.take("all")) throw new Refuse(503, "busy");
-      const raw = await c.model({ system: SYSTEM, text: userText(step), schema: STEP_SCHEMA, ...(step.screen?.image && { image: step.screen.image }) });
+      const raw = await c.model({ system: systemFor(step), text: userText(step), schema: schemaFor(step), ...(step.screen?.image && { image: step.screen.image }) });
       return checkStep(raw, step);
+    }
+    if (at === "POST /v1/hear") {
+      if (!device) throw new Refuse(401, "device");
+      const { wav, lang } = checkSound(await readJson(req));
+      if (!c.ears) throw new Refuse(501, "no_ears");
+      if (!heard.take("all")) throw new Refuse(503, "busy");
+      return { text: await c.ears(wav, lang) };
     }
     throw new Refuse(404, "not_found");
   }

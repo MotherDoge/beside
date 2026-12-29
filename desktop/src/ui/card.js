@@ -3,7 +3,7 @@ import { speak, hush } from "./speak.js";
 
 const { send, on } = window.beside;
 const root = document.documentElement, card = document.getElementById("card");
-let t = {}, v = {}, spoken = "", recorder = null, asked = "";
+let t = {}, v = {}, spoken = "", recorder = null, leaving = 0;
 
 // ---- small helpers ------------------------------------------------------------
 const h = (tag, props = {}, ...kids) => {
@@ -22,55 +22,53 @@ const svg = (d, size = 44) => { const w = h("span", { ariaHidden: "true" }); w.i
 const MIC = '<rect x="9" y="2.5" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21.5"/>';
 const RTL = /^(ar|he|fa|ur|ps|sd|ug|yi|dv|ckb)\b/;
 
-function screen(title, ...body) {
+/** A page of first start or settings. */
+function page(title, ...body) {
   return [
     h("div", { className: "top" }, h("strong", {}, title ?? "Beside"),
-      v.view === "home" && h("button", { onclick: () => send("settings") }, t.settings),
-      ["home", "step", "ready"].includes(v.view) && h("button", { onclick: () => { hush(); send("hide"); } }, t.close)),
+      ["settings", "ready"].includes(v.view) && h("button", { onclick: () => send("stop") }, t.close)),
     h("div", { className: "in" }, ...body),
   ];
 }
 
-// ---- asking -------------------------------------------------------------------
-let submit = (q) => send("ask", q);
-function ask(kind) { submit = (q) => { asked = q; send(kind, q); }; }
-
-async function talk() {
-  hush();
-  const allowed = await send("microphone").catch(() => false);
-  if (!allowed) return typed(t.err_mic);
-  if (!(await send("voiceReady"))) {
-    const bar = h("progress", { max: 1, value: 0, ariaLabel: t.voice_getting });
-    draw(screen(null, h("p", { className: "say" }, t.voice_getting), bar, act(t.type_instead, () => typed())));
-    progress = (p) => { bar.value = p; };
-    try { await send("prepareVoice"); } catch { return bar.isConnected && typed(t.err_offline); }
-    if (!bar.isConnected) return;      // they chose to write instead
-  }
-  recorder = new Recorder((level) => ring.style.setProperty("--level", level));
-  const ring = h("div", { className: "pulse hear" });
-  try { await recorder.start(); } catch { recorder = null; return typed(t.err_mic); }
-  draw(screen(null, h("h1", {}, t.listening), h("p", { className: "quiet" }, t.listening_hint), ring,
-    touch(t.finished_talking, finish), act(t.type_instead, () => { recorder?.stop(); recorder = null; typed(); })), true);
-  recorder.full = finish;
+// ---- the small button, and the words next to it -----------------------------------
+const STOP = '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>';
+const PRESS = { listening: () => finish(), working: () => send("stop") };
+function button() {
+  const label = v.view === "working" ? t.stop : v.view === "listening" ? t.finished_talking : t.bubble_label;
+  const b = h("button", { id: "bubble", type: "button", className: v.view, ariaLabel: label, title: label }, svg(v.view === "working" ? STOP : MIC, v.view === "working" ? 24 : 27));
+  // It can be dragged to another place. A shaky press still counts as a press.
+  let from = null;
+  b.onpointerdown = (e) => { from = [e.screenX, e.screenY]; b.setPointerCapture(e.pointerId); };
+  b.onpointerup = (e) => {
+    if (!from) return;
+    const far = Math.hypot(e.screenX - from[0], e.screenY - from[1]);
+    from = null;
+    if (far > 24) send("moved"); else (PRESS[v.view] ?? talk)();
+  };
+  b.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); (PRESS[v.view] ?? talk)(); } };
+  return b;
 }
-async function finish() {
+const key = (label, onclick, yellow) => h("button", { type: "button", className: yellow ? "key yellow" : "key", onclick }, label);
+/** The words, the buttons under them, and the small button at the edge. */
+const beside = (kind, words, ...keys) => [h("div", { className: "beside" },
+  h("div", { className: `panel ${kind}` }, ...[words].flat(), keys.some(Boolean) && h("div", { className: "keys" }, ...keys)), button())];
+
+// ---- asking -------------------------------------------------------------------
+const talk = () => { hush(); return send("talk"); };
+async function listen() {
+  if (!(await send("microphone").catch(() => false))) return send("write", t.err_mic);
+  if (v.view !== "listening") return;
+  const mine = (recorder = new Recorder((l) => document.getElementById("bubble")?.style.setProperty("--level", l), () => { if (recorder === mine) finish(); }));
+  try { await mine.start(); } catch { if (recorder === mine) { recorder = null; send("write", t.err_mic); } }
+}
+function finish() {
   const r = recorder;
   if (!r) return;
   recorder = null;
   const samples = r.stop();
-  draw(screen(null, h("div", { className: "pulse" })));
-  const said = await send("listen", samples).catch(() => "");
-  if (said) submit(said);
-  else draw(screen(null, h("p", { className: "say", role: "alert" }, t.err_no_speech), touch(t.ask_button, talk, { className: "big" }), act(t.type_instead, () => typed()), act(t.back, () => render(v))), true);
+  return send(...(r.ear.spoken ? ["heard", samples] : ["nothingHeard"]));
 }
-function typed(note) {
-  const box = h("textarea", { placeholder: t.type_hint, ariaLabel: t.type_hint, maxLength: 1000,
-    onkeydown: (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } } });
-  const go = () => { const q = box.value.trim(); if (q) submit(q); else box.focus(); };
-  draw(screen(null, note && h("p", { className: "say", role: "alert" }, note), box, touch(t.send_question, go), act(t.back, () => render(v))));
-  box.focus();
-}
-const askButton = (label = t.ask_button) => touch([svg(MIC), h("span", {}, label)], talk, { className: "big" });
 
 // ---- one function per screen --------------------------------------------------
 const views = {
@@ -97,92 +95,82 @@ const views = {
       if (m) mine.replaceWith(touch(m.own, (e) => pick(m, e.currentTarget)));
       fillList(); report();
     });
-    return screen(null, h("h1", {}, t.language), mine, find, list);
+    return page(null, h("h1", {}, t.language), mine, find, list);
   },
   // Only in test installers, for the person building Beside. Finished ones know their server.
   testServer: () => {
     const box = h("input", { type: "text", value: v.server, ariaLabel: "Server address", spellcheck: false });
-    return screen("Test build", h("p", {}, "The address of the Beside server to use. People who install the finished app never see this page."), box,
+    return page("Test build", h("p", {}, "The address of the Beside server to use. People who install the finished app never see this page."), box,
       touch("Use this server", () => send("testServer", box.value.trim()).catch(() => box.focus())));
   },
-  privacy: () => screen(null, h("h1", {}, t.privacy_title), h("p", { className: "pre" }, t.privacy_body), touch(t.agree, () => send("consent")), act(t.disagree, () => send("hide"))),
-  setup: () => screen(null, h("h1", {}, t.setup_see_title), h("p", {}, t.setup_see_computer), touch(t.take_me_there, () => send("screenSettings")), act(t.skip, () => send("setupDone"))),
-  ready: () => screen(null, h("h1", {}, t.ready_title), h("p", {}, t.ready_body), touch(t.close, () => { send("home"); send("hide"); }), act(t.ask_button, () => send("home"))),
-  home: () => {
-    ask("ask");
-    return screen(null, h("h1", {}, t.home_title), askButton(), act(t.type_instead, () => typed()),
-      h("div", { className: "row" }, [t.example_1, t.example_2, t.example_3].map((e) => act(`“${e}”`, () => submit(e)))));
-  },
-  thinking: () => screen(null, asked && h("p", { className: "quote" }, asked), h("div", { className: "pulse" }), h("p", { className: "say", role: "status" }, t.thinking), act(t.stop, () => send("stop"), { className: "act stop" })),
-  step: () => {
-    const s = v.step;
-    ask("reply");
-    const say = h("p", { className: "say" }, s.say);
-    const body = [s.careful ? h("div", { className: "careful" }, h("h1", {}, t.careful_title), say) : say];
-    if (s.type_text) body.push(h("div", {}, h("p", { className: "quiet" }, t.write_this), h("p", { className: "write" }, s.type_text)));
-    if (s.open) body.push(touch(s.open.what === "settings" ? t.open_settings : s.open.what === "dial" ? fill(t.call_name, s.open.value) : fill(t.open_name, s.open.what === "web" ? new URL(s.open.value).hostname : s.open.value), () => send("open")));
-    if (s.kind === "ask") body.push(askButton(t.reply), act(t.type_instead, () => typed()));
-    else if (!s.open) body.push(act(t.next, () => send("did")));
-    const mayDo = s.box && !s.careful && (s.kind === "tap" || (s.kind === "type" && s.type_text));
-    if (mayDo) body.push(act(t.do_it, () => send("doIt")));
-    body.push(h("div", { className: "two" }, act(t.say_again, () => speak(s.say, v.lang)), s.kind !== "ask" && act(t.not_there, () => send("notFound")),
-      s.kind !== "ask" && act(t.ask_question, talk), act(t.stop, () => { hush(); send("stop"); }, { className: "act stop" })));
-    return screen(null, ...body);
-  },
-  answer: () => { ask("reply"); return screen(null, h("p", { className: "say" }, v.step.say), askButton(t.something_else), h("div", { className: "two" }, act(t.say_again, () => speak(v.step.say, v.lang)), act(t.close, () => { hush(); send("home"); send("hide"); }))); },
-  done: () => { ask("ask"); return screen(null, h("h1", {}, t.done_title), h("p", { className: "say" }, v.step.say), act(t.something_else, () => send("home")), act(t.close, () => { hush(); send("home"); send("hide"); })); },
-  danger: () => {
-    ask("reply");
-    return screen(null, h("h1", {}, t.danger_title), h("p", { className: "say" }, v.step.say),
-      v.trusted?.phone && touch(fill(t.call_name, v.trusted.name), () => send("callTrusted")),
-      v.trusted?.phone && h("p", { className: "write" }, v.trusted.phone),
-      h("div", { className: "two" }, act(t.say_again, () => speak(v.step.say, v.lang)), act(t.ask_question, talk)), act(t.something_else, () => send("home")));
-  },
+  privacy: () => page(null, h("h1", {}, t.privacy_title), h("p", { className: "pre" }, t.privacy_do), touch(t.agree, () => send("consent")), act(t.disagree, () => send("disagree"))),
+  setup: () => page(null, h("h1", {}, t.setup_see_title), h("p", {}, t.setup_see_computer), touch(t.take_me_there, () => send("screenSettings")), act(t.skip, () => send("setupDone"))),
+  control: () => page(null, h("h1", {}, t.setup_control_title), h("p", {}, t.setup_control_body), touch(t.take_me_there, () => send("controlSettings")), act(t.skip, () => send("controlDone"))),
+  ready: () => page(null, h("h1", {}, t.ready_title), h("p", {}, t.ready_body), touch(t.close, () => send("stop"))),
+
+  rest: () => [h("div", { className: "beside" }, button())],
+  listening: () => beside("", h("strong", {}, t.listening), key(t.type_instead, () => send("write"))),
+  working: () => beside("dark", h("span", { role: "status" }, v.doing ?? t.thinking)),
+  confirm: () => beside("ink", h("strong", {}, v.step.say), key(t.yes, () => send("yes"), true), key(t.no, () => send("no"))),
+  ask: () => beside("", h("span", {}, v.step.say), key(t.reply, talk, true), key(t.type_instead, () => send("write"))),
+  yours: () => beside("ink", h("span", {}, v.step.say), key(t.next, () => send("did"))),
+  answer: () => beside("", h("span", {}, v.step.say), key(t.close, () => send("stop"))),
+  done: () => beside("", h("span", {}, v.step.say), key(t.close, () => send("stop"))),
+  danger: () => beside("red", [h("strong", {}, t.danger_title), h("span", {}, v.step.say), v.trusted?.phone && h("span", {}, v.trusted.phone)],
+    v.trusted?.phone && key(fill(t.call_name, v.trusted.name), () => send("callTrusted"), true), key(t.close, () => send("stop"))),
   error: () => {
-    const code = ["offline", "busy", "limit", "declined", "screen"].includes(v.code) ? v.code : "busy";
-    return screen(null, h("p", { className: "say", role: "alert" }, t[`err_${code}`]), code !== "limit" && touch(t.try_again, () => send("retry")), code === "screen" && act(t.open_settings, () => send("screenSettings")), act(t.stop, () => send("stop")));
+    const code = ["offline", "busy", "limit", "declined", "screen", "no_speech", "stuck"].includes(v.code) ? v.code : "busy";
+    if (v.code === "control") return beside("", h("span", {}, t.setup_control_body), key(t.take_me_there, () => send("controlSettings"), true), key(t.try_again, () => send("retry")), key(t.close, () => send("stop")));
+    return beside("", h("span", { role: "alert" }, t[`err_${code}`]),
+      !["limit", "declined", "stuck"].includes(code) && key(t.try_again, code === "no_speech" ? talk : () => send("retry"), true),
+      code === "screen" && key(t.open_settings, () => send("screenSettings")), key(t.close, () => send("stop")));
+  },
+  typed: () => {
+    const box = h("textarea", { placeholder: t.type_hint, ariaLabel: t.type_hint, maxLength: 1000,
+      onkeydown: (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } } });
+    const go = () => { const q = box.value.trim(); if (q) send("reply", q); else box.focus(); };
+    setTimeout(() => box.focus());
+    return beside("wide", [v.note && h("span", { role: "alert" }, v.note), box], key(t.send_question, go, true), key(t.close, () => send("stop")));
   },
   settings: () => {
     const size = v.size;
     const sizes = [["normal", t.text_normal], ["large", t.text_large], ["largest", t.text_largest]];
     const name = h("input", { type: "text", value: v.trusted?.name ?? "", autocomplete: "off" }), phone = h("input", { type: "tel", value: v.trusted?.phone ?? "", autocomplete: "off" });
     const save = (more) => send("save", { trusted: name.value.trim() && phone.value.trim() ? { name: name.value.trim(), phone: phone.value.trim() } : null, ...more });
-    return screen(t.settings,
+    return page(t.settings,
       act(t.language, async () => { await save(); send("chooseLanguage"); }),
       h("fieldset", { className: "choice" }, h("legend", {}, t.text_size), sizes.map(([k, l]) => act(l, async () => { await save({ size: k }); send("settings"); }, { ariaPressed: String(size === k) }))),
       act(`${v.readAloud ? "☑" : "☐"} ${t.read_aloud}`, async () => { await save({ readAloud: !v.readAloud }); send("settings"); }, { ariaPressed: String(v.readAloud), className: "act" }),
       h("div", {}, h("h1", {}, t.trusted_title), h("p", { className: "quiet" }, t.trusted_body)),
       h("label", {}, t.trusted_name, name), h("label", {}, t.trusted_phone, phone),
-      touch(t.save, async () => { await save(); send("home"); }));
+      touch(t.save, async () => { await save(); send("stop"); }));
   },
 };
 
 // ---- drawing ------------------------------------------------------------------
-let progress = () => {};
-on((x) => {
-  if (typeof x === "number") return progress(x);
-  recorder?.stop(); recorder = null;
-  render(x);
-});
+on((x) => { recorder?.stop(); recorder = null; render(x); });
 function render(x) {
   v = x; t = x.words ?? t;
+  clearTimeout(leaving);
   root.lang = x.lang ?? "en"; root.dir = RTL.test(x.lang ?? "") ? "rtl" : "ltr";
   root.dataset.size = x.size ?? "normal";
-  root.className = x.hiddenAway ? "bubble" : x.view === "danger" ? "danger" : "";
-  if (x.hiddenAway) return draw([h("button", { ariaLabel: t.bubble_label, title: t.ask_button, onclick: () => send("unhide") }, svg(MIC, 40))]);
-  draw(views[x.view]());
-  const say = x.step?.say;
-  if (x.view === "thinking" || x.view === "home") { hush(); spoken = ""; }
-  else if (say && x.readAloud && spoken !== say) { spoken = say; speak(x.view === "danger" ? `${t.danger_title} ${say}` : say, x.lang); }
-}
-function draw(nodes, focusFirst = false) {
-  card.replaceChildren(...nodes.filter(Boolean));
+  const nodes = views[x.view]();
+  root.className = nodes.length > 1 ? "page" : x.left ? "left" : "";
+  card.replaceChildren(...nodes);
   card.scrollTop = 0;
-  if (focusFirst) card.querySelector(".touch")?.focus({ focusVisible: false });
   report();
+  const say = x.step?.say;
+  if (["working", "listening", "rest", "typed"].includes(x.view)) { hush(); spoken = ""; }
+  else if (say && x.readAloud && spoken !== say) { spoken = say; speak(x.view === "danger" ? `${t.danger_title} ${say}` : say, x.lang); }
+  if (x.view === "listening") listen();
+  // "Done" goes away by itself, when there has been time to read it.
+  if (x.view === "done") leaving = setTimeout(() => send("stop"), 5000 + say.length * 90);
 }
-// The window is exactly as tall as what is in it.
-const report = () => requestAnimationFrame(() => { if (!v.hiddenAway) send("height", card.scrollHeight + 6); });
+// The window is exactly as big as what is in it.
+const report = () => requestAnimationFrame(() => {
+  const r = (root.className === "page" ? card : card.firstElementChild)?.getBoundingClientRect();
+  if (r) send("size", root.className === "page" ? { width: 26 * 16 * (parseFloat(getComputedStyle(root).fontSize) / 20), height: card.scrollHeight + 6 } : { width: r.width, height: r.height });
+});
 document.fonts.ready.then(report);
-addEventListener("keydown", (e) => { if (e.key === "Escape") { hush(); if (v.view === "step" || v.view === "thinking") send("stop"); } });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && root.className !== "page") send("stop"); });
 send("ready");

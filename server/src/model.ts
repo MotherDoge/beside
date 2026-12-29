@@ -62,6 +62,35 @@ export function claudeApi(client = new Anthropic({ timeout: 45_000 }), route: ty
   };
 }
 
+/** Turns a recording (WAV, base64) into words. */
+export type Ears = (wav: string, lang: string) => Promise<string>;
+
+const EARS_MODEL = process.env.BESIDE_EARS_MODEL ?? "openai/whisper-large-v3";
+
+export function openRouterEars(key: string, baseURL = "https://openrouter.ai/api"): Ears {
+  return async (wav, lang) => {
+    const base = new Intl.Locale(lang).language;
+    let r: Response;
+    try {
+      r = await fetch(`${baseURL}/v1/audio/transcriptions`, {
+        method: "POST", signal: AbortSignal.timeout(30_000),
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          model: EARS_MODEL, input_audio: { data: wav, format: "wav" }, temperature: 0,
+          // Many people speak another language to a phone that is set to English, so for English Whisper listens for itself.
+          ...(base.length === 2 && base !== "en" && { language: base }),
+          // Only companies that keep no recordings, the quickest first.
+          provider: { zdr: true, order: ["groq"] },
+        }),
+      });
+    } catch (e) { throw new Busy((e as Error).message); }
+    if (!r.ok) throw new Busy(`speech: ${r.status}`);
+    const { text } = await r.json() as { text?: unknown };
+    if (typeof text !== "string") throw new Busy("speech: no text");
+    return text.trim().slice(0, 1000);
+  };
+}
+
 /**
  * Development only: the signed-in Claude Code CLI, with every tool off. Lets
  * you try the whole product without an API key. Not for serving other people.

@@ -1,13 +1,13 @@
-import { app, BrowserWindow, clipboard, desktopCapturer, ipcMain, Menu, nativeImage, screen, session as electronSession, shell, systemPreferences, Tray } from "electron";
+import { app, BrowserWindow, clipboard, desktopCapturer, globalShortcut, ipcMain, Menu, nativeImage, screen, session as electronSession, shell, systemPreferences, Tray } from "electron";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Session } from "./lib/session.js";
 import { Api } from "./lib/api.js";
 import { Store } from "./lib/store.js";
 import { Words, languages } from "./lib/words.js";
-import { Speech, heard } from "./lib/speech.js";
-import { cover, overlaps, settledChange } from "./lib/picture.js";
-import { openThing, press, write } from "./lib/act.js";
+import { wav } from "./lib/sound.js";
+import { changed, cover, overlaps, settledChange } from "./lib/picture.js";
+import { keys, openThing, press, scroll, write } from "./lib/act.js";
 
 const here = import.meta.dirname;
 const MAC = process.platform === "darwin", WIN = process.platform === "win32";
@@ -19,7 +19,11 @@ const mustAsk = () => app.isPackaged && !built && !process.env.BESIDE_SERVER && 
 if (process.env.BESIDE_DATA) app.setPath("userData", process.env.BESIDE_DATA);
 if (!app.requestSingleInstanceLock()) app.quit();
 
-let card, ring, tray, store, api, words, speech, session, text, side = "right", hiddenAway = false, last = { view: "home" };
+let card, ring, tray, store, api, words, session, text, last = { view: "rest" }, size = { width: 60, height: 60 };
+/** Pages in the middle of things: first start and settings. Everything else is the small button and a few words next to it. */
+const PAGES = new Set(["testServer", "language", "privacy", "setup", "control", "ready", "settings"]);
+/** Where the person has to be able to write. */
+const WRITES = new Set(["testServer", "language", "settings", "typed"]);
 
 const SIZES = { normal: 1, large: 1.2, largest: 1.45 };
 const zoom = () => SIZES[store.get("size", "normal")] ?? 1;
@@ -28,19 +32,35 @@ const zoom = () => SIZES[store.get("size", "normal")] ?? 1;
 
 const display = () => screen.getDisplayMatching(card.getBounds());
 
-function placeCard(height = card.getBounds().height) {
+/** The small button stays at its place on the edge, and the words grow away from it. */
+function placeCard() {
   const a = display().workArea;
-  const w = hiddenAway ? 96 : Math.min(Math.round(420 * zoom()), a.width), h = hiddenAway ? 96 : Math.min(height, a.height - 24);
-  card.setBounds({ x: side === "right" ? a.x + a.width - w - 12 : a.x + 12, y: a.y + a.height - h - 12, width: w, height: h });
+  const w = Math.min(size.width, a.width), h = Math.min(size.height, a.height - 24);
+  const middle = a.y + a.height * store.get("at", 0.6);
+  let y = PAGES.has(last.view) ? a.y + (a.height - h) / 2 : middle - h / 2;
+  const x = store.get("left", false) ? a.x + 6 : a.x + a.width - w - 6;
+  // Never over the thing the person has to press.
+  if (last.view === "yours" && last.step.box) {
+    const t = onScreen(last.step.box, last.screen);
+    if (overlaps({ x, y, width: w, height: h }, t, 16)) y = t.y - a.y > a.y + a.height - t.y - t.height ? t.y - h - 20 : t.y + t.height + 20;
+  }
+  y = Math.max(a.y + 8, Math.min(a.y + a.height - h - 8, y));
+  card.setBounds({ x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) });
 }
 
-function send(view) { last = view; if (!card.isDestroyed()) card.webContents.send("view", { ...view, ...common() }); }
-const common = () => ({ hiddenAway, words: text, lang: store.get("lang"), size: store.get("size", "normal"), readAloud: store.get("readAloud", true), trusted: store.get("trusted"), canAct: canAct() });
+function send(view) {
+  last = view;
+  if (card.isDestroyed()) return;
+  // Pressing Beside's buttons must not take the keyboard away from the app it is working in.
+  const writes = WRITES.has(view.view);
+  card.setFocusable(writes);
+  if (writes) card.focus(); else card.blur();
+  card.webContents.send("view", { ...view, ...common() });
+}
+const common = () => ({ words: text, lang: store.get("lang"), size: store.get("size", "normal"), readAloud: store.get("readAloud", true), trusted: store.get("trusted"), left: store.get("left", false) });
 
 function show(view) {
-  // A warning must not stay behind the little round button.
-  if (view.view === "danger") hiddenAway = false;
-  drawRing(view.view === "step" ? view : null);
+  drawRing(view.view === "yours" ? view : null);
   send(view);
 }
 
@@ -53,7 +73,6 @@ function onScreen(box, shot) {
 function drawRing(view) {
   if (!view?.step.box || !view.screen) { ring.hide(); return; }
   const target = onScreen(view.step.box, view.screen);
-  if (overlaps(card.getBounds(), target, 16)) { side = side === "right" ? "left" : "right"; placeCard(); }
   const d = view.screen.bounds;
   ring.setBounds(d);
   ring.webContents.send("view", { x: target.x - d.x, y: target.y - d.y, w: target.width, h: target.height });
@@ -63,7 +82,7 @@ function drawRing(view) {
 
 function makeWindows() {
   const web = { preload: join(here, "preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false };
-  card = new BrowserWindow({ width: 420, height: 620, show: false, frame: false, transparent: true, resizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true, title: "Beside", webPreferences: web });
+  card = new BrowserWindow({ ...size, show: false, frame: false, transparent: true, hasShadow: false, skipTaskbar: true, ...(MAC && { type: "panel" }), resizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true, title: "Beside", webPreferences: web });
   ring = new BrowserWindow({ show: false, frame: false, transparent: true, focusable: false, skipTaskbar: true, hasShadow: false, resizable: false, alwaysOnTop: true, enableLargerThanScreen: true, webPreferences: web });
   ring.setIgnoreMouseEvents(true);
   for (const w of [card, ring]) {
@@ -72,13 +91,19 @@ function makeWindows() {
     w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     w.webContents.on("will-navigate", (e) => e.preventDefault());
   }
-  card.on("close", (e) => { if (!app.quitting) { e.preventDefault(); tuck(true); } });
-  card.once("ready-to-show", () => { placeCard(); card.show(); });
+  card.on("close", (e) => { if (!app.quitting) { e.preventDefault(); session.stop(); } });
+  card.once("ready-to-show", () => { placeCard(); card.showInactive(); });
   card.loadFile(join(here, "ui/card.html"));
   ring.loadFile(join(here, "ui/ring.html"));
 }
 
-function tuck(away) { hiddenAway = away; placeCard(); send(last); }
+/** From the menu bar, the shortcut, or opening Beside again: the same as pressing the small button. */
+function begin() {
+  card.showInactive();
+  if (mustAsk() || !store.get("consent")) return;
+  if (!PAGES.has(last.view)) startTalking();
+}
+function startTalking() { session.pause(); drawRing(null); send({ view: "listening" }); }
 
 // ---- seeing -------------------------------------------------------------------
 
@@ -92,8 +117,6 @@ async function grab(longest) {
 
 async function look() {
   if (MAC && systemPreferences.getMediaAccessStatus("screen") !== "granted") throw Object.assign(new Error("screen"), { code: "screen" });
-  ring.hide();
-  await new Promise((r) => setTimeout(r, 80));         // let the ring leave the picture
   const shot = await grab(1568);
   if (!shot) throw Object.assign(new Error("screen"), { code: "screen" });
   const { width, height } = shot.img.getSize(), data = shot.img.toBitmap(), b = shot.d.bounds, c = card.getBounds();
@@ -126,35 +149,59 @@ async function watch(shot, signal) {
 const canAct = () => !MAC || systemPreferences.isTrustedAccessibilityClient(false);
 
 const think = ({ screen: s, ...rest }, signal) => api.step({
-  ...rest, lang: store.get("lang"), platform: MAC ? "mac" : "windows",
+  ...rest, mode: "do", lang: store.get("lang"), platform: MAC ? "mac" : "windows",
   screen: s && { width: s.width, height: s.height, image: s.image, elements: [] },
 }, signal);
 
-/** One press or one piece of typing, for the step on show, because the person asked. */
-async function doStep() {
-  const { step, screen: shot } = session;
-  if (!step?.box || step.careful || !["tap", "type"].includes(step.kind)) return;
-  if (!canAct()) { systemPreferences.isTrustedAccessibilityClient(true); return; }
-  const r = onScreen(step.box, shot);
-  let at = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-  if (WIN) at = screen.dipToScreenPoint({ x: Math.round(at.x), y: Math.round(at.y) });
-  ring.hide();
-  try {
-    if (step.kind === "type" && step.type_text) await write(at, step.type_text, clipboard); else await press(at);
-  } catch (e) {
-    console.error("could not press:", e.message);
-    drawRing(last);           // the ring is still right; the person can do it themselves
-    return;
+const pause = (ms, signal) => new Promise((r) => { setTimeout(r, ms); signal?.addEventListener("abort", r, { once: true }); });
+
+/** One action, and then the screen comes to rest. */
+async function act(step, shot, signal) {
+  if (step.kind === "open") {
+    if (!step.open || !(await openThing(step.open, { openExternal: (u) => shell.openExternal(u) }).then(() => true, () => false))) return "it could not be opened";
+    await pause(1500, signal);
+  } else if (step.kind === "wait") await pause(1200, signal);
+  else {
+    if (!canAct()) throw Object.assign(new Error("control"), { code: "control" });
+    const r = step.box && onScreen(step.box, shot);
+    if (!r && !["keys", "scroll"].includes(step.kind)) return "there was nothing to press at that place";
+    // The person, a call or an advert may have changed the screen since Beside looked.
+    if (r) { const now = await glance(); signal.throwIfAborted(); if (changed(shot.small.data, now.data, now.width, now.height) > 0.15) return "the screen had changed, so nothing was pressed"; }
+    let at = r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : { x: shot.bounds.x + shot.bounds.width / 2, y: shot.bounds.y + shot.bounds.height / 2 };
+    if (WIN) at = screen.dipToScreenPoint({ x: Math.round(at.x), y: Math.round(at.y) });
+    // Beside's own window lets the press through.
+    card.setIgnoreMouseEvents(true);
+    try {
+      if (step.kind === "type") { if (!step.type_text) return "there was nothing to write"; await write(at, step.type_text, { clipboard, submit: step.submit }); }
+      else if (step.kind === "keys") { if (!step.keys) return "that is not a shortcut"; keys(step.keys); }
+      else if (step.kind === "scroll") await scroll(at, step.direction);
+      else await press(at, { button: step.kind === "hold" ? "right" : "left", double: step.kind === "double" });
+      await pause(80);
+    } finally { card.setIgnoreMouseEvents(false); }
   }
-  await new Promise((res) => setTimeout(res, 1200));
-  await session.helped();
+  await still(signal);
+  return "done";
 }
+
+async function still(signal) {
+  await pause(300, signal);
+  let before = await glance();
+  for (let i = 0; i < 8 && !signal.aborted; i++) {
+    await pause(250, signal);
+    const now = await glance();
+    if (changed(before.data, now.data, now.width, now.height) < 0.005) return;
+    before = now;
+  }
+}
+
+const SHORTCUT = "CommandOrControl+Shift+Space";
 
 async function setLanguage(tag) {
   text = await words.get(tag);
   store.set("lang", tag);
   const menu = Menu.buildFromTemplate([
-    { label: text.ask_button, click: () => { card.show(); tuck(false); } },
+    { label: text.ask_button, accelerator: SHORTCUT, click: begin },
+    { label: text.settings, click: () => { if (store.get("consent")) actions.settings(); } },
     { label: `${text.close} Beside`, click: () => { app.quitting = true; app.quit(); } },
   ]);
   tray?.setContextMenu(menu);
@@ -162,7 +209,13 @@ async function setLanguage(tag) {
 
 const actions = {
   ready: () => send(mustAsk() ? { view: "testServer", server: FALLBACK } : store.get("consent") ? last : { view: "language" }),
-  height: (h) => { if (!hiddenAway && Number.isFinite(h)) placeCard(Math.ceil(h)); },
+  size: ({ width, height }) => { if (width > 0 && height > 0) { size = { width: Math.ceil(width), height: Math.ceil(height) }; placeCard(); } },
+  /** The person drags the small button to another place, on either side. */
+  moved: () => {
+    const a = display().workArea, p = screen.getCursorScreenPoint();
+    store.set("left", p.x < a.x + a.width / 2); store.set("at", Math.max(0, Math.min(1, (p.y - a.y) / a.height)));
+    send(last); placeCard();
+  },
   languages: () => languages(words.bundled(), store.get("lang")),
   language: async (code) => {
     // Keep the person's own region (hi-IN) when they pick the language it belongs to.
@@ -170,52 +223,50 @@ const actions = {
     await setLanguage(own ?? code);
     send({ view: store.get("consent") ? "settings" : "privacy" });
   },
-  consent: () => { store.set("consent", new Date().toISOString()); if (MAC && systemPreferences.getMediaAccessStatus("screen") !== "granted") send({ view: "setup" }); else send({ view: "ready" }); },
+  consent: () => { store.set("consent", new Date().toISOString()); if (MAC && systemPreferences.getMediaAccessStatus("screen") !== "granted") send({ view: "setup" }); else actions.setupDone(); },
   testServer: (url) => {
     if (!mustAsk() || !/^https?:$/.test(new URL(url).protocol)) return;
     api.base = String(url).replace(/\/+$/, ""); store.set("testServer", api.base);
     actions.ready();
   },
+  disagree: () => card.hide(),
   chooseLanguage: () => send({ view: "language" }),
-  setupDone: () => send({ view: "ready" }),
+  setupDone: () => send({ view: canAct() ? "ready" : "control" }),
+  controlSettings: () => systemPreferences.isTrustedAccessibilityClient(true),
+  controlDone: () => send({ view: "ready" }),
   screenSettings: async () => { await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 } }).catch(() => {}); return shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"); },
-  home: () => session.stop(),
   settings: () => { drawRing(null); send({ view: "settings" }); },
   save: ({ size, readAloud, trusted }) => {
     if (size in SIZES) store.set("size", size);
     if (typeof readAloud === "boolean") store.set("readAloud", readAloud);
     if (trusted !== undefined) store.set("trusted", trusted && { name: String(trusted.name).slice(0, 60), phone: String(trusted.phone).replace(/[^+0-9]/g, "").slice(0, 20) });
-    placeCard();
   },
-  ask: (q) => session.ask(String(q).slice(0, 1000)),
-  reply: (q) => session.reply(String(q).slice(0, 1000)),
+    reply: (q) => session.reply(String(q).slice(0, 1000)),
   did: () => session.did(),
-  notFound: () => { side = side === "right" ? "left" : "right"; placeCard(); return session.notFound(); },
+  yes: () => session.yes(),
+  no: () => session.no(),
   retry: () => session.retry(),
-  stop: () => session.stop(),
-  doIt: doStep,
-  open: async () => {
-    const o = session.step?.open;
-    if (!o) return;
-    const ok = await openThing(o, { openExternal: (u) => shell.openExternal(u) }).then(() => true, () => false);
-    await new Promise((r) => setTimeout(r, ok ? 2500 : 0));
-    await session.opened(ok);
-  },
+  stop: () => { drawRing(null); session.stop(); },
+  talk: startTalking,
+  write: (note) => { session.pause(); drawRing(null); send({ view: "typed", note }); },
   callTrusted: () => { const t = store.get("trusted"); if (t?.phone) return shell.openExternal(`tel:${t.phone}`); },
-  hide: () => tuck(true),
-  unhide: () => tuck(false),
   microphone: async () => (MAC ? systemPreferences.askForMediaAccess("microphone") : true),
-  prepareVoice: () => speech.prepare((p) => card.webContents.send("view", p)),
-  voiceReady: () => speech.ready(),
-  listen: async (samples) => {
-    const s = Float32Array.from(samples);
-    return heard(s) ? speech.listen(store.get("lang"), s) : "";
+  /** What was said becomes words, and the words become a request. */
+  heard: async (samples) => {
+    send({ view: "working" });
+    const mine = last;
+    try {
+      const said = await api.hear(store.get("lang"), wav(Float32Array.from(samples)).toString("base64"));
+      if (last !== mine) return;                     // they pressed stop
+      if (said) await session.reply(said); else send({ view: "error", code: "no_speech" });
+    } catch (e) { if (last === mine) send({ view: "error", code: e.code === "offline" ? "offline" : "no_speech" }); }
   },
+  nothingHeard: () => send({ view: "error", code: "no_speech" }),
 };
 
-app.on("second-instance", () => { card.show(); tuck(false); });
+app.on("second-instance", begin);
 app.on("window-all-closed", () => {});
-app.on("activate", () => { card.show(); tuck(false); });
+app.on("activate", begin);
 app.whenReady().then(async () => {
   const data = app.getPath("userData"), cacheDir = join(data, "words");
   mkdirSync(cacheDir, { recursive: true });
@@ -223,13 +274,12 @@ app.whenReady().then(async () => {
   api = new Api({ base: built ?? store.get("testServer") ?? FALLBACK, store });
   const bundledWords = app.isPackaged ? join(process.resourcesPath, "strings") : join(here, "../../shared/strings");
   words = new Words({ dir: bundledWords, cacheDir, api });
-  speech = new Speech(process.env.BESIDE_SPEECH_DIR ?? join(data, "speech"));
-  session = new Session({ look, think, show, watch });
+  session = new Session({ look, think, act, show, watch });
 
   // Start in the computer's own language when we have it here, without waiting on the internet.
   const first = [store.get("lang"), ...app.getPreferredSystemLanguages(), "en"].find((l) => { try { return l && words.local(l); } catch { return false; } });
   const icon = join(here, "ui/icon.png");
-  if (existsSync(icon)) { tray = new Tray(nativeImage.createFromPath(icon).resize({ width: MAC ? 18 : 32 })); tray.setToolTip("Beside"); tray.on("click", () => { card.show(); tuck(false); }); }
+  if (existsSync(icon)) { tray = new Tray(nativeImage.createFromPath(icon).resize({ width: MAC ? 18 : 32 })); tray.setToolTip("Beside"); tray.on("click", begin); }
   await setLanguage(first);
 
   electronSession.defaultSession.setPermissionRequestHandler((_w, permission, ok) => ok(permission === "media"));
@@ -239,4 +289,5 @@ app.whenReady().then(async () => {
     return actions[what](data);
   });
   makeWindows();
+  globalShortcut.register(SHORTCUT, begin);
 });

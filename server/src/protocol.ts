@@ -3,11 +3,15 @@
 
 export type Platform = "android" | "ios" | "mac" | "windows";
 
+/** do: Beside presses and types. show: it points, and the person does it. An iPhone only allows show. */
+export type Mode = "do" | "show";
+
 export interface Element { id: number; role: string; label: string; box: [number, number, number, number] }
 
 export interface StepRequest {
   lang: string;                 // BCP 47, e.g. "hi-IN"
   platform: Platform;
+  mode: Mode;
   task: string;                 // what the person asked for, in their words
   said?: string;                // something they said during the task
   history: { say: string; result: string }[];
@@ -19,8 +23,14 @@ export interface StepRequest {
   } | null;
 }
 
-export const KINDS = ["tap", "type", "scroll", "wait", "answer", "ask", "done", "danger"] as const;
-export type Kind = (typeof KINDS)[number];
+const SHOW_KINDS = ["tap", "type", "scroll", "wait", "answer", "ask", "done", "danger"] as const;
+const PHONE_KINDS = ["open", "tap", "hold", "type", "scroll", "back", "home", "wait", "yours", "answer", "ask", "done", "danger"] as const;
+const COMPUTER_KINDS = ["open", "tap", "double", "hold", "type", "keys", "scroll", "wait", "yours", "answer", "ask", "done", "danger"] as const;
+export type Kind = (typeof SHOW_KINDS | typeof PHONE_KINDS | typeof COMPUTER_KINDS)[number];
+const kinds = (r: Pick<StepRequest, "mode" | "platform">): readonly Kind[] =>
+  r.mode === "show" ? SHOW_KINDS : r.platform === "android" ? PHONE_KINDS : COMPUTER_KINDS;
+const POINTS = new Set<Kind>(["tap", "double", "hold", "type", "scroll", "yours"]);
+const DIRECTIONS = ["up", "down", "left", "right"] as const;
 
 export interface Step {
   kind: Kind;
@@ -29,6 +39,11 @@ export interface Step {
   type_text: string | null;
   careful: boolean;
   open: { what: "app" | "dial" | "web" | "settings"; value: string } | null;
+  /** Only in mode do. */
+  target_id?: number | null;
+  direction?: (typeof DIRECTIONS)[number];
+  submit?: boolean;
+  keys?: string | null;
 }
 
 /** The JSON the model must return. `target_id` is turned into `box` by checkStep. */
@@ -37,7 +52,7 @@ export const STEP_SCHEMA = {
   additionalProperties: false,
   required: ["kind", "say", "target_id", "box", "type_text", "careful", "open"],
   properties: {
-    kind: { type: "string", enum: [...KINDS] },
+    kind: { type: "string", enum: [...SHOW_KINDS] as string[] },
     say: { type: "string", description: "One instruction, one or two short sentences, in the person's language." },
     target_id: { type: ["integer", "null"], description: "The listed element to point at." },
     box: {
@@ -63,6 +78,22 @@ export const STEP_SCHEMA = {
     },
   },
 } as const;
+
+const doSchema = (all: readonly Kind[]) => ({
+  ...STEP_SCHEMA,
+  required: [...STEP_SCHEMA.required, "direction", "submit", ...(all === COMPUTER_KINDS ? ["keys"] : [])],
+  properties: {
+    ...STEP_SCHEMA.properties,
+    kind: { type: "string", enum: [...all] },
+    say: { type: "string", description: "What the person sees, in their language." },
+    direction: { type: ["string", "null"], enum: [...DIRECTIONS, null], description: "For scroll: where the hidden part is. Usually down." },
+    submit: { type: "boolean", description: "For type: press Enter or Search afterwards." },
+    ...(all === COMPUTER_KINDS && { keys: { type: ["string", "null"], description: "For keys: a shortcut such as cmd+l, ctrl+shift+t, escape." } }),
+  },
+});
+const PHONE_SCHEMA = doSchema(PHONE_KINDS), COMPUTER_SCHEMA = doSchema(COMPUTER_KINDS);
+export const schemaFor = (r: StepRequest): object =>
+  r.mode === "show" ? STEP_SCHEMA : r.platform === "android" ? PHONE_SCHEMA : COMPUTER_SCHEMA;
 
 export class BadRequest extends Error {}
 
@@ -106,8 +137,9 @@ export function checkRequest(v: any): StepRequest {
   }
   return {
     lang: checkLang(v.lang), platform: v.platform, task, screen,
+    mode: v.mode === "do" && v.platform !== "ios" ? "do" : "show",
     ...(v.said && { said: text(v.said, 1000, "said") }),
-    history: (Array.isArray(v.history) ? v.history.slice(-20) : []).map((h: any) => ({
+    history: (Array.isArray(v.history) ? v.history.slice(-40) : []).map((h: any) => ({
       say: text(h?.say ?? "", 400, "say"), result: text(h?.result ?? "", 200, "result") })),
   };
 }
@@ -118,12 +150,12 @@ export function checkRequest(v: any): StepRequest {
  * off the picture is dropped and only the words remain.
  */
 export function checkStep(raw: any, req: StepRequest): Step {
-  if (!raw || typeof raw !== "object" || !KINDS.includes(raw.kind) || typeof raw.say !== "string" || !raw.say.trim())
+  if (!raw || typeof raw !== "object" || !kinds(req).includes(raw.kind) || typeof raw.say !== "string" || !raw.say.trim())
     throw new Error("the model's answer was not a step");
   const { screen } = req;
-  let box: Step["box"] = null;
-  if (screen && (raw.kind === "tap" || raw.kind === "type" || raw.kind === "scroll")) {
-    const el = screen.elements.find((e) => e.id === raw.target_id);
+  let box: Step["box"] = null, el: Element | undefined;
+  if (screen && POINTS.has(raw.kind)) {
+    el = screen.elements.find((e) => e.id === raw.target_id);
     const b = el ? { x: el.box[0], y: el.box[1], w: el.box[2], h: el.box[3] } : raw.target_id == null ? raw.box : null;
     if (b && [b.x, b.y, b.w, b.h].every(Number.isFinite)) {
       const x = Math.max(0, b.x), y = Math.max(0, b.y);
@@ -138,7 +170,22 @@ export function checkStep(raw: any, req: StepRequest): Step {
     type_text: raw.kind === "type" && typeof raw.type_text === "string" ? raw.type_text.slice(0, 2000) : null,
     careful: raw.careful === true,
     open: raw.kind === "danger" ? null : checkOpen(raw.open),
+    ...(req.mode === "do" && {
+      target_id: box && el ? el.id : null,
+      direction: DIRECTIONS.includes(raw.direction) ? raw.direction : "down",
+      submit: raw.submit === true,
+      keys: raw.kind === "keys" ? checkKeys(raw.keys) : null,
+    }),
   };
+}
+
+const KEYS = /^(?:(?:cmd|ctrl|alt|shift)\+){0,3}(?:[a-z0-9,./\-=]|enter|tab|escape|space|up|down|left|right|backspace|delete|pageup|pagedown|home|end|f(?:[1-9]|1[0-2]))$/;
+const checkKeys = (v: unknown) => (typeof v === "string" && KEYS.test(v.toLowerCase()) ? v.toLowerCase() : null);
+
+/** A recording: a WAV file of at most a minute, as base64. */
+export function checkSound(v: any): { lang: string; wav: string } {
+  if (typeof v?.wav !== "string" || !/^UklGR[A-Za-z0-9+/]+=*$/.test(v.wav)) throw new BadRequest("wav must be a base64 WAV file");
+  return { lang: checkLang(v.lang), wav: v.wav };
 }
 
 function checkOpen(o: any): Step["open"] {
