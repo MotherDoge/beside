@@ -71,6 +71,10 @@ test("the privacy page names the owner, and only as text", async () => {
   const page = async (extra: object) => { const [s, b] = await start(extra); const t = await (await fetch(b + "/privacy")).text(); s.close(); return t; };
   assert.match(await page({ owner: "A & B <i>Ltd</i>, $& Street" }), /A &#38; B &#60;i&#62;Ltd&#60;\/i&#62;, \$&#38; Street/);
   assert.match(await page({}), /This is a test server/);
+  assert.match(await page({}), /your question to Anthropic/);
+  const via = await page({ viaOpenRouter: true });
+  assert.match(via, /your question through <a [^>]*>OpenRouter<\/a>, .* to Anthropic/);
+  assert.doesNotMatch(via, /\[[A-Z]+\]/);
 });
 
 test("model trouble becomes an error the app can explain", async () => {
