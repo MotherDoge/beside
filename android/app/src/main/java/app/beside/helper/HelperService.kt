@@ -259,12 +259,14 @@ class HelperService : AccessibilityService(), PanelActions {
     // ---- noticing that something happened --------------------------------------------
     private var acted: CompletableDeferred<Unit>? = null
     private var lastChange = 0L
+    private var floor = 0
 
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         if (!up || e.packageName == packageName) return
         lastChange = uptimeMillis()
         if (e.eventType == TYPE_WINDOW_STATE_CHANGED || e.eventType == TYPE_VIEW_CLICKED) acted?.complete(Unit)
-        if (e.eventType == TYPE_WINDOWS_CHANGED && panel.writing != null) place()   // the keyboard came or went
+        // The keyboard came or went: the button must not sit on its keys.
+        if (e.eventType == TYPE_WINDOWS_CHANGED) free().bottom.let { if (it != floor) { floor = it; place() } }
     }
 
     /** Comes back when the person has done something and the screen has stopped moving. */
@@ -291,12 +293,12 @@ class HelperService : AccessibilityService(), PanelActions {
         do delay(100) while (uptimeMillis() - lastChange < 450 && uptimeMillis() - began < limit)
     }
 
-    /** At rest, Android tells Beside only that a window opened, and Beside does nothing with that. */
+    /** At rest, Android tells Beside only that a window came or went, and Beside only keeps clear of the keyboard. */
     private fun listen() {
         val info = serviceInfo ?: return
         val on = acted != null || panel.writing != null || bubble.mode == Bubble.Mode.WORKING
         val want = if (on) TYPE_VIEW_CLICKED or TYPE_VIEW_SCROLLED or TYPE_WINDOW_STATE_CHANGED or TYPE_WINDOW_CONTENT_CHANGED or TYPE_WINDOWS_CHANGED
-            else TYPE_WINDOW_STATE_CHANGED
+            else TYPE_WINDOW_STATE_CHANGED or TYPE_WINDOWS_CHANGED
         if (info.eventTypes == want) return
         info.eventTypes = want
         serviceInfo = info
