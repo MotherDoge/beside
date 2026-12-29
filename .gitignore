@@ -3,9 +3,20 @@ dist/
 dist-files/
 build/
 .gradle/
+# Keys and passwords: never in this public repository
 *.jks
+*.keystore
+*.p8
+*.p12
+*.pfx
+*.pem
+*.key
+*.cer
+*.mobileprovision
 keystore.properties
+local.properties
 .env
+.env.*
 .DS_Store
 ios/*.xcodeproj/
 ios/*/Info.plist
