@@ -1,7 +1,7 @@
 name: Build
 on: { push: { branches: [main] }, pull_request: {}, workflow_dispatch: {} }
 permissions: { contents: read }
-# Set the repository variable BESIDE_SERVER to the address of the server.
+# Set the repository variable BESIDE_SERVER to the address of the server. Without it, the Mac and Windows apps ask for one.
 env: { BESIDE_SERVER: "${{ vars.BESIDE_SERVER || 'http://localhost:8787' }}" }
 jobs:
   server:
@@ -35,7 +35,8 @@ jobs:
         with: { node-version: 22 }
       - { run: npm ci, working-directory: desktop }
       - { run: npm test, working-directory: desktop }
-      - { run: npm run win -- "-c.extraMetadata.besideServer=$env:BESIDE_SERVER", working-directory: desktop }
+      - run: npm run win -- "-c.extraMetadata.besideServer=${{ vars.BESIDE_SERVER }}"
+        working-directory: desktop
       - uses: actions/upload-artifact@v5
         with: { name: windows, path: desktop/dist/Beside-Setup.exe }
   mac:
@@ -46,8 +47,16 @@ jobs:
         with: { node-version: 22 }
       - { run: "npm ci && npm install --no-save --force sherpa-onnx-darwin-arm64@2.0.4 sherpa-onnx-darwin-x64@2.0.4", working-directory: desktop }
       - { run: npm test, working-directory: desktop }
-      # Unsigned until the Developer ID certificate is added (CSC_LINK, CSC_KEY_PASSWORD, APPLE_API_KEY…).
-      - { run: 'npm run mac -- "-c.extraMetadata.besideServer=$BESIDE_SERVER"', working-directory: desktop, env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" } }
+      # Signed for testing only ("-"): Macs open it after "Open Anyway". For everyone else, add the Developer ID
+      # certificate (CSC_LINK, CSC_KEY_PASSWORD, APPLE_API_KEY…) and take the two -c.mac settings out.
+      - run: npm run mac -- -c.mac.identity=- -c.mac.hardenedRuntime=false "-c.extraMetadata.besideServer=${{ vars.BESIDE_SERVER }}"
+        working-directory: desktop
+      - name: Check the signature, then see that it opens and stays open
+        working-directory: desktop
+        run: |
+          codesign --verify --deep --strict dist/mac-universal/Beside.app
+          BESIDE_DATA="$(mktemp -d)" dist/mac-universal/Beside.app/Contents/MacOS/Beside & pid=$!
+          sleep 15; kill -0 $pid && kill $pid
       - uses: actions/upload-artifact@v5
         with: { name: mac, path: desktop/dist/Beside.dmg }
   ios:

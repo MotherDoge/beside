@@ -12,7 +12,7 @@ import { openThing, press, write } from "./lib/act.js";
 const here = import.meta.dirname;
 const MAC = process.platform === "darwin", WIN = process.platform === "win32";
 // A finished app knows its server from package.json (npm run win -- -c.extraMetadata.besideServer=https://…).
-const built = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).besideServer;
+const built = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).besideServer || undefined;
 const FALLBACK = process.env.BESIDE_SERVER ?? "http://127.0.0.1:8787";
 // A test installer has no server built in, so it asks the person building Beside for one.
 const mustAsk = () => app.isPackaged && !built && !process.env.BESIDE_SERVER && !store.get("testServer");
