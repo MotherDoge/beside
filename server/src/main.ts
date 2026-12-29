@@ -10,13 +10,22 @@ if (!secret && !dev) {
   console.error("Set BESIDE_SECRET to a long random value (openssl rand -hex 32). Changing it later signs every phone out.");
   process.exit(1);
 }
+if (!process.env.ANTHROPIC_API_KEY && !dev) {
+  console.error("Set ANTHROPIC_API_KEY to a key from console.anthropic.com. Without it Beside can't answer anyone.");
+  process.exit(1);
+}
 const num = (k: string) => (process.env[k] ? { value: Number(process.env[k]) } : undefined)?.value;
 const port = num("PORT") ?? 8787;
 const steps = num("BESIDE_STEPS_PER_DEVICE"), total = num("BESIDE_STEPS_PER_DAY");
-makeServer({
+const server = makeServer({
   model: dev ? claudeCli() : claudeApi(),
   secret: secret ?? randomBytes(32).toString("hex"),
   cacheDir: process.env.BESIDE_CACHE ?? join(tmpdir(), "beside-strings"),
   trustProxy: process.env.BESIDE_TRUST_PROXY === "1",
+  ...(process.env.BESIDE_ADDRESS_HEADER && { addressHeader: process.env.BESIDE_ADDRESS_HEADER }),
+  ...(process.env.BESIDE_OWNER && { owner: process.env.BESIDE_OWNER }),
   ...(steps && { stepsPerDevice: steps }), ...(total && { stepsPerDay: total }),
-}).listen(port, dev ? "127.0.0.1" : undefined, () => console.log(`Beside server on port ${port}${dev ? " (development, claude CLI)" : ""}`));
+});
+server.listen(port, dev ? "127.0.0.1" : undefined, () => console.log(`Beside server on port ${port}${dev ? " (development, claude CLI)" : ""}`));
+// A new version is taking over: finish the answers under way, then stop.
+process.on("SIGTERM", () => server.close(() => process.exit(0)));

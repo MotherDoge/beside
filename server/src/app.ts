@@ -10,6 +10,10 @@ export interface Config {
   model: Model; secret: string; cacheDir: string;
   stepsPerDevice?: number; stepsPerDay?: number; devicesPerAddress?: number; languagesPerDay?: number;
   trustProxy?: boolean;
+  /** A header that only the host in front of us can set, such as cf-connecting-ip. */
+  addressHeader?: string;
+  /** Who runs this: name, address and email for the privacy page. */
+  owner?: string;
 }
 
 const MAX_BODY = 4 * 1024 * 1024;
@@ -26,8 +30,12 @@ export function makeServer(c: Config): Server {
   const newDevices = new DailyLimit(c.devicesPerAddress ?? 20);
   const languages = new DailyLimit(c.languagesPerDay ?? 60);
   const strings = new StringStore(c.model, c.cacheDir);
+  const owner = (c.owner?.trim() || "This is a test server. It is not for the public yet.")
+    .replace(/[&<>"]/g, (x) => `&#${x.charCodeAt(0)};`);
+  const privacy = readFileSync(PRIVACY, "utf8").replace("[OWNER]", () => owner);
 
   const address = (req: IncomingMessage) =>
+    (c.addressHeader && String(req.headers[c.addressHeader.toLowerCase()] ?? "").trim()) ||
     (c.trustProxy && String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1)?.trim()) || req.socket.remoteAddress || "?";
 
   async function route(req: IncomingMessage, url: URL): Promise<unknown> {
@@ -58,7 +66,7 @@ export function makeServer(c: Config): Server {
   return createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://x");
     if (req.method === "GET" && url.pathname === "/privacy") {
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(readFileSync(PRIVACY));
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(privacy);
       return;
     }
     const started = Date.now();

@@ -1,0 +1,24 @@
+# Puts the Beside server online at Render: https://render.com/deploy?repo=https://github.com/MotherDoge/beside
+# No keys in this file. Render asks for the Anthropic key once and keeps it.
+services:
+  - type: web
+    name: beside
+    runtime: docker
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    plan: 0.5c-512mb        # always on; the free plan sleeps and makes people wait a minute
+    region: oregon          # can't be changed later: oregon, ohio, virginia, frankfurt or singapore
+    numInstances: 1         # daily limits are kept in memory, so exactly one
+    healthCheckPath: /health
+    autoDeployTrigger: off  # new code goes live only when you press "Manual Deploy"
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: BESIDE_OWNER           # name, address and email for the privacy page
+        sync: false
+      - key: BESIDE_SECRET
+        generateValue: true
+      - key: BESIDE_ADDRESS_HEADER
+        value: cf-connecting-ip
+      - key: BESIDE_STEPS_PER_DAY   # all people together; this caps the AI bill
+        value: "500"

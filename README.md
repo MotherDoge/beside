@@ -36,9 +36,9 @@ Test builds (the debug `.apk`, or a desktop installer made without a server addr
 
 ## Before anyone else uses it
 1. **Name and ID.** `Beside` and `app.beside.helper` are chosen. Other apps are also called Beside, so check the trademark registers and give the store listing a longer name. The ID can never change after the first release.
-2. **Server.** `docker build -f server/Dockerfile -t beside .`, on any host with HTTPS. Set `ANTHROPIC_API_KEY`, `BESIDE_SECRET`, and `BESIDE_TRUST_PROXY=1` behind a proxy. Run one copy: daily limits are kept in memory. Limits: `BESIDE_STEPS_PER_DEVICE` (150 a day), `BESIDE_STEPS_PER_DAY` (5000, all devices; this caps the bill).
+2. **Server.** Easiest: [put it on Render](https://render.com/deploy?repo=https://github.com/MotherDoge/beside) (about $7 a month plus the AI). `render.yaml` sets it up; Render asks for the Anthropic key and for `BESIDE_OWNER`. Any other host with HTTPS works too: `docker build -f server/Dockerfile -t beside .`, then set `ANTHROPIC_API_KEY`, `BESIDE_SECRET` and, so that visitors can be told apart, `BESIDE_ADDRESS_HEADER` (a header only the host can set) or `BESIDE_TRUST_PROXY=1` (one proxy in front that adds the visitor last). Run one copy: daily limits are kept in memory. Limits: `BESIDE_STEPS_PER_DEVICE` (150 a day), `BESIDE_STEPS_PER_DAY` (5000 for everyone together, 500 in `render.yaml`; this caps the bill).
 3. **Point the apps at it.** GitHub: repository variable `BESIDE_SERVER`. By hand: `-PbesideServer=` (Android), `-c.extraMetadata.besideServer=` (desktop), `BESIDE_SERVER=` (iOS).
-4. **Privacy page.** Fill in the owner in `store/privacy.html`. The server shows it at `/privacy`.
+4. **Privacy page.** The server shows it at `/privacy`, with your name, address and email from its `BESIDE_OWNER` setting. Don't write them in this public repository. If you use another host than Render, change its name in `store/privacy.html`.
 5. **Translations.** Made by machine. Have a native speaker read each one, `danger_title` and `privacy_body` first.
 6. **Try it with real older people** before the stores, on real phones.
 

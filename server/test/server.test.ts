@@ -59,6 +59,20 @@ test("daily limits hold", async () => {
   s.close();
 });
 
+test("visitors are told apart by the header the host sets, not one they can write", async () => {
+  const [s, b] = await start({ devicesPerAddress: 1, addressHeader: "CF-Connecting-IP" });
+  const from = async (ip: string, claimed: string) => (await fetch(b + "/v1/device", { method: "POST",
+    headers: { "cf-connecting-ip": ip, "x-forwarded-for": `${claimed}, 10.0.0.1` } })).status;
+  assert.deepEqual([await from("1.1.1.1", "a"), await from("1.1.1.1", "b"), await from("2.2.2.2", "a")], [200, 429, 200]);
+  s.close();
+});
+
+test("the privacy page names the owner, and only as text", async () => {
+  const page = async (extra: object) => { const [s, b] = await start(extra); const t = await (await fetch(b + "/privacy")).text(); s.close(); return t; };
+  assert.match(await page({ owner: "A & B <i>Ltd</i>, $& Street" }), /A &#38; B &#60;i&#62;Ltd&#60;\/i&#62;, \$&#38; Street/);
+  assert.match(await page({}), /This is a test server/);
+});
+
 test("model trouble becomes an error the app can explain", async () => {
   const { body: { token } } = await call(base, "/v1/device");
   for (const [e, want] of [[new Busy("x"), "busy"], [new Declined("x"), "declined"], [new Error("boom"), "busy"]] as const) {
