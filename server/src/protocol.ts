@@ -93,9 +93,14 @@ const doSchema = (all: readonly Kind[], ahead: boolean) => ({
   properties: {
     // First, so that the screen is read before the next action is chosen.
     note: { type: ["string", "null"], description: "Facts on this screen that the job will need later, or null." },
-    ...STEP_SCHEMA.properties,
     kind: { type: "string", enum: [...all] },
-    say: { type: "string", description: "What the person sees, in their language." },
+    // Before say, so that it is already decided when the words are written.
+    careful: { type: "boolean", description: "True when this action sends, posts, buys, books, deletes, shares, installs, accepts, allows or phones." },
+    say: { type: "string", description: "What the person sees, in their language. When careful is true: a yes-or-no question that names what and to whom, ending in a question mark, such as \"Send this message to Maria?\". Never empty." },
+    target_id: { ...STEP_SCHEMA.properties.target_id, description: "The listed element to press or type in." },
+    box: { ...STEP_SCHEMA.properties.box, description: "Pixels of the picture. Needed for every tap, double, hold and type whose target is not in the list, also when you have just pressed the same box." },
+    type_text: STEP_SCHEMA.properties.type_text,
+    open: STEP_SCHEMA.properties.open,
     direction: { type: ["string", "null"], enum: [...DIRECTIONS, null], description: "For scroll: where the hidden part is. Usually down." },
     submit: { type: "boolean", description: "For type: press Enter or Search afterwards." },
     ...(all === COMPUTER_KINDS && { keys: { type: ["string", "null"], description: "For keys: a shortcut such as cmd+l, ctrl+shift+t, escape." } }),

@@ -2,6 +2,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { makeServer } from "./app.ts";
+import { sender } from "./runs.ts";
 import { openRouterQuick } from "./quick.ts";
 import { claudeApi, claudeCli, openRouter, openRouterEars } from "./model.ts";
 
@@ -22,7 +23,8 @@ const steps = num("BESIDE_STEPS_PER_DEVICE"), total = num("BESIDE_STEPS_PER_DAY"
 const server = makeServer({
   model: dev ? claudeCli() : routed ? openRouter(routed) : claudeApi(),
   ...(routed && { ears: openRouterEars(routed) }),
-  ...(routed && process.env.BESIDE_QUICK !== "0" && { quick: openRouterQuick(routed) }),
+  ...(routed && process.env.BESIDE_QUICK !== "0" && { quick: openRouterQuick(routed), half: process.env.BESIDE_QUICK === "half" }),
+  runs: sender(process.env.BESIDE_POSTHOG_TOKEN, process.env.BESIDE_POSTHOG_HOST),
   viaOpenRouter: !dev && !!routed,
   secret: secret ?? randomBytes(32).toString("hex"),
   cacheDir: process.env.BESIDE_CACHE ?? join(tmpdir(), "beside-strings"),

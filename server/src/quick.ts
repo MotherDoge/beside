@@ -9,6 +9,7 @@
 // never decides alone where to type, and where to press only if it points twice.
 
 import type { Element, Step, StepRequest } from "./protocol.ts";
+import { counted, type Used } from "./runs.ts";
 
 /** One action planned for a screen that nobody has seen yet. */
 export interface Planned { kind: "tap" | "type"; screen: string; target: string; say: string; type_text: string | null; submit: boolean;
@@ -19,7 +20,7 @@ export interface Planned { kind: "tap" | "type"; screen: string; target: string;
 interface Box { x: number; y: number; w: number; h: number }
 /** What Jev says: how likely each thing is, from 0 to 1, and which element it is, or where it points. */
 export interface Look { expected: number; blocked: number; serious: number; scam: number; pick: number | null; sure: number; points: Box[] }
-export type Quick = (screen: NonNullable<StepRequest["screen"]>, task: string, step: Planned) => Promise<Look>;
+export type Quick = (screen: NonNullable<StepRequest["screen"]>, task: string, step: Planned, used?: Used) => Promise<Look>;
 
 const MOST = 3, KEEP = 2 * 60_000, PLANS = 5000;
 
@@ -112,17 +113,20 @@ export function settle(p: Planned, look: Look, r: StepRequest): Step | null {
 const MODELS = ["typesafe/jev-1.16", "typesafe/jev-1.14"] as const;
 
 export function openRouterQuick(key: string, baseURL = "https://openrouter.ai/api"): Quick {
-  const ask = async (model: string, state: unknown[], questions: object) => {
+  const ask = async (model: string, state: unknown[], questions: object, used?: Used) => {
+    const started = Date.now(), note = (ok: boolean, more: object = {}) => used?.({ model, ms: Date.now() - started, ok, ...more });
     const r = await fetch(`${baseURL}/v1/decisions`, {
       method: "POST", signal: AbortSignal.timeout(4000),
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
       // Only where pictures of people's screens are not kept.
       body: JSON.stringify({ model, provider: { zdr: true, only: ["typesafe"] }, state, questions }),
-    });
-    if (!r.ok) throw new Error(`quick: ${r.status}`);
-    return ((await r.json()) as { answers?: Record<string, any> }).answers ?? {};
+    }).catch((e) => { note(false, { why: e.name }); throw e; });
+    if (!r.ok) { note(false, { why: `http ${r.status}` }); throw new Error(`quick: ${r.status}`); }
+    const { answers, usage } = (await r.json()) as { answers?: Record<string, any>; usage?: unknown };
+    note(!!answers, counted(usage));
+    return answers ?? {};
   };
-  return async (screen, task, p) => {
+  return async (screen, task, p, used) => {
     const { width, height, elements } = screen;
     const act = p.kind === "tap" ? `pressing "${p.target}"` : `typing "${p.type_text}" in "${p.target}"${p.submit ? " and pressing Enter" : ""}`;
     const state = [`A helper is using this screen to do a job for someone. The job: ${task}`, { type: "image_url", image_url: { url: `data:image/jpeg;base64,${screen.image}` } }];
@@ -138,8 +142,8 @@ export function openRouterQuick(key: string, baseURL = "https://openrouter.ai/ap
         serious: { type: "noul", instructions: `On this screen, would ${act} at once send or post a message, buy, pay, book, delete, install, accept terms, share private information, or give someone access?` },
         scam: { type: "noul", instructions: "Does this screen look like a scam, such as a false virus warning, a prize, a threat, pressure to hurry, or a demand for a code, payment or remote access?" },
         ...(elements.length ? { pick: { type: "choice", instructions: `Which of these is ${p.target}?`, criteria: { ...list, none: "It is not in this list" } } } : needed && point),
-      }),
-      needed ? ask(MODELS[1], state, point) : null,
+      }, used),
+      needed ? ask(MODELS[1], state, point, used) : null,
     ]);
     // An answer that is missing counts as a no.
     const number = (v: unknown, otherwise: number) => (typeof v === "number" ? v : otherwise);

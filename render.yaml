@@ -23,3 +23,7 @@ services:
         value: cf-connecting-ip
       - key: BESIDE_STEPS_PER_DAY   # all people together; this caps the AI bill
         value: "150"
+      - key: BESIDE_QUICK           # half: half of the jobs use the quick model, to see what it is worth. 0: none. Empty: all
+        value: half
+      - key: BESIDE_POSTHOG_TOKEN   # optional: a PostHog project token, for the record of AI runs (numbers only)
+        sync: false

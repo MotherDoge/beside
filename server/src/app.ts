@@ -6,11 +6,17 @@ import { checkAhead, Plans, settle, type Quick } from "./quick.ts";
 import { Busy, Declined, type Ears, type Model } from "./model.ts";
 import { DailyLimit, Devices } from "./limits.ts";
 import { StringStore } from "./strings.ts";
+import { Runs, sender, type Job, type Send } from "./runs.ts";
+import type { Step, StepRequest } from "./protocol.ts";
 
 export interface Config {
   model: Model; ears?: Ears;
   /** Does the easy steps that the model has planned. */
   quick?: Quick;
+  /** Only half of the jobs use the quick model, to see what it is worth. */
+  half?: boolean;
+  /** Where the record of AI runs goes. */
+  runs?: Send;
   secret: string; cacheDir: string;
   stepsPerDevice?: number; stepsPerDay?: number; heardPerDay?: number; devicesPerAddress?: number; languagesPerDay?: number;
   trustProxy?: boolean;
@@ -24,6 +30,8 @@ export interface Config {
 
 /** Actions after which the app goes on by itself. */
 const ACTS = new Set(["open", "tap", "double", "hold", "type", "keys", "scroll", "back", "home", "wait"]);
+/** On a screen, these need a place. Without one the app can do nothing. */
+const lost = (a: Step, r: StepRequest) => r.mode === "do" && !!r.screen && !a.box && ["tap", "double", "hold", "type"].includes(a.kind);
 const MAX_BODY = 4 * 1024 * 1024;
 const PRIVACY = new URL("../../store/privacy.html", import.meta.url);
 
@@ -39,7 +47,30 @@ export function makeServer(c: Config): Server {
   const newDevices = new DailyLimit(c.devicesPerAddress ?? 20);
   const languages = new DailyLimit(c.languagesPerDay ?? 60);
   const plans = new Plans();
-  const strings = new StringStore(c.model, c.cacheDir);
+  const runs = new Runs(c.runs ?? sender(), !c.quick ? "off" : c.half ? "half" : "always");
+  const strings = new StringStore((ask) => c.model(ask, runs.used("translate")), c.cacheDir);
+
+  /** The usual model decides. If its answer can't be used it is told why, once. After that the big model decides. */
+  async function decide(step: StepRequest, job: Job): Promise<{ raw: any; answer: Step }> {
+    const ahead = job.arm === "haiku-jev" && step.mode === "do";
+    let why = "", usable: { raw: any; answer: Step } | undefined, first: unknown;
+    for (let backup = false, tries = 0; ; tries++) {
+      try {
+        const raw = await c.model({ system: systemFor(step, ahead), text: userText(step) + why, schema: schemaFor(step, ahead),
+          ...(step.screen?.image && { image: step.screen.image }) }, runs.used("decide", job, backup), backup);
+        usable = { raw, answer: checkStep(raw, step) };
+        if (backup || !lost(usable.answer, step)) return usable;
+        why = `\nYour last answer was ${usable.answer.kind} without saying where. Give its target_id, or its box in the picture.`;
+      } catch (e) {
+        first ??= e;
+        if (backup) { if (usable) return usable; throw first; }
+        // Declined or down: asking the same one again would not help.
+        if (e instanceof Declined || e instanceof Busy) tries = 1;
+        why = "\nYour last answer could not be read. Answer again.";
+      }
+      backup = tries >= 1;
+    }
+  }
   const owner = (c.owner?.trim() || "This is a test server. It is not for the public yet.")
     .replace(/[&<>"]/g, (x) => `&#${x.charCodeAt(0)};`);
   const privacy = readFileSync(PRIVACY, "utf8").replace("[OWNER]", () => owner)
@@ -68,16 +99,15 @@ export function makeServer(c: Config): Server {
       const step = checkRequest(await readJson(req));
       if (!perDevice.take(device)) throw new Refuse(429, "limit");
       if (!total.take("all")) throw new Refuse(503, "busy");
+      const job = runs.job(device, step);
       const [now, ...later] = plans.take(device, step);
       if (c.quick && now) {
-        const done = await c.quick(step.screen!, step.task, now).then((look) => settle(now, look, step), () => null);
-        console.log(done ? "quick" : "quick: not sure");
-        if (done) { plans.put(device, step, later); return done; }
+        const done = await c.quick(step.screen!, step.task, now, runs.used("press", job)).then((look) => settle(now, look, step), () => null);
+        if (done) { plans.put(device, step, later); runs.step(device, job, done.kind, "quick", false); return done; }
       }
-      const ahead = !!c.quick && step.mode === "do";
-      const raw: any = await c.model({ system: systemFor(step, ahead), text: userText(step), schema: schemaFor(step, ahead), ...(step.screen?.image && { image: step.screen.image }) });
-      const answer = checkStep(raw, step);
-      if (ahead) plans.put(device, step, ACTS.has(answer.kind) ? checkAhead(raw.ahead, answer) : []);
+      const { raw, answer } = await decide(step, job).catch((e) => { runs.failed(device, job); throw e; });
+      plans.put(device, step, job.arm === "haiku-jev" && step.mode === "do" && ACTS.has(answer.kind) ? checkAhead(raw.ahead, answer) : []);
+      runs.step(device, job, answer.kind, "main", ["done", "answer", "danger", "computer"].includes(answer.kind));
       return answer;
     }
     if (at === "POST /v1/hear") {
@@ -85,12 +115,13 @@ export function makeServer(c: Config): Server {
       const { wav, lang } = checkSound(await readJson(req));
       if (!c.ears) throw new Refuse(501, "no_ears");
       if (!heard.take("all")) throw new Refuse(503, "busy");
-      return { text: await c.ears(wav, lang) };
+      return { text: await c.ears(wav, lang, runs.used("hear")) };
     }
     throw new Refuse(404, "not_found");
   }
 
-  return createServer(async (req, res) => {
+  const sweep = setInterval(() => runs.sweep(), 60_000); sweep.unref();
+  const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://x");
     if (req.method === "GET" && url.pathname === "/privacy") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(privacy);
@@ -106,10 +137,11 @@ export function makeServer(c: Config): Server {
       else if (e instanceof Declined) { status = 422; body = { error: "declined" }; }
       else { status = 502; body = { error: "busy" }; console.error(url.pathname, (e as Error).message); }
     }
-    // Never log the question, the screen or the answer.
+    // Never log the question, the screen or the answer. What an AI run cost is logged in runs.ts.
     if (url.pathname !== "/health") console.log(`${req.method} ${url.pathname} ${status} ${Date.now() - started}ms`);
     res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }).end(JSON.stringify(body));
   });
+  return server.on("close", () => clearInterval(sweep));
 }
 
 async function readJson(req: IncomingMessage): Promise<unknown> {

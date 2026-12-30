@@ -64,7 +64,9 @@ The two talk directly over the Wi-Fi, never through the server (`desktop/src/lib
 - Some apps keep their screen private (banks). Beside says so and doesn't look.
 - Voices are turned into words by Whisper through OpenRouter, only at companies that keep nothing. Without an OpenRouter key on the server, Android uses the phone's own speech service, and Mac and Windows can only be written to.
 - One job takes about 3 to 10 steps, and each step is at least one paid AI request.
-- Easy steps go to a small, quick model (`server/src/quick.ts`): when the main model already knows what comes next, Jev checks the new screen and presses or types. Anything unexpected, serious or doubtful goes back to the main model. It needs an OpenRouter key; `BESIDE_QUICK=0` turns it off.
+- Claude's small model decides every step. If it declines, is down or gives an answer that can't be used, the big one decides (`server/src/model.ts`, `decide` in `app.ts`).
+- Easy steps can go to an even quicker model (`server/src/quick.ts`): when Claude already knows what comes next, Jev checks the new screen and presses or types. Anything unexpected, serious or doubtful goes back to Claude. It needs an OpenRouter key. `BESIDE_QUICK=half` uses it for half of the jobs, to see what it is worth; `0` turns it off.
+- Every AI run is logged with its model, tokens, cost and time (`server/src/runs.ts`): in the server's own log, and in PostHog if `BESIDE_POSTHOG_TOKEN` is set. Never a picture, a question, an answer or who asked.
 - A language with no voice on the device is shown and not read aloud.
 
 ## What has been tried
@@ -73,7 +75,8 @@ The two talk directly over the Wi-Fi, never through the server (`desktop/src/lib
 - **Phone and computer together**: an Android 11 emulator and a Linux desktop on one network: connecting, writing in a note, a question answered from the phone, stopping, a screen saver, a computer that is off. Not yet with a real phone, a real Mac or Windows.
 - **iPhone**: compiles in the GitHub build. Not yet used on a real iPhone.
 - **Server**: its tests, and live answers through OpenRouter.
-- **Easy steps by Jev**: seven whole jobs in a browser and five as a phone would send them, on made-up pages and Hugging Face, all right, including an unexpected pop-up and a false virus warning. The jobs with several steps cost about a quarter less, the shortest ones the same. Finding 30 buttons in a phone's list: 30 right. Pointing in a picture: 46 of 49 buttons, but only 12 of 18 text boxes, so it never decides alone where to type.
+- **The AI**: ten kinds of job, each as a computer and as a phone, with and without Jev: 40 of 40 right, for $0.0003 to $0.003 a job. They include an unexpected pop-up, a false virus warning and an email in Spanish. 25 hard screens, four times each (scams in three languages, ordinary messages, things to ask about first, passwords, pages that give the AI orders): 99 of 100 right; once it was too worried about an ordinary login code. All on made-up pages, except one search on Hugging Face.
+- **Pointing by Jev**: 30 of 30 buttons in a phone's list, 46 of 49 in a picture, but only 12 of 18 text boxes in a picture, so it never decides alone where to type.
 
 ## Credits
 Ideas from [Freefall](https://github.com/walidboulanouar/freefall) (MIT). Font: Atkinson Hyperlegible Next (OFL), made by the Braille Institute for people with low vision. Speech: Whisper.

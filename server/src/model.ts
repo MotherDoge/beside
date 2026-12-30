@@ -1,24 +1,25 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
+import { counted, type Used } from "./runs.ts";
 
 export interface Ask { system: string; text: string; image?: string; schema: object }
-/** Returns the parsed JSON answer. */
-export type Model = (ask: Ask) => Promise<unknown>;
+/** Returns the parsed JSON answer. backup: ask the big model, because the usual one could not do it. */
+export type Model = (ask: Ask, used?: Used, backup?: boolean) => Promise<unknown>;
 
 export class Declined extends Error {}
 export class Busy extends Error {}
 
-const MODEL = process.env.BESIDE_MODEL ?? "claude-opus-5-6";
-const OPENROUTER_MODEL = process.env.BESIDE_MODEL ?? "anthropic/claude-opus-5.6";
+// The small model does the steps: in our tests it was as safe as the big one, for a few percent of the price.
+// The big one is the backup, for when the small one declines, is down or gives an answer that can't be used.
+const MODEL = process.env.BESIDE_MODEL ?? "claude-haiku-5-5", BIG = "claude-opus-5-6";
+const OPENROUTER_MODEL = process.env.BESIDE_MODEL ?? "anthropic/claude-haiku-5.5";
 type Effort = "low" | "medium" | "high";
-const EFFORT = (process.env.BESIDE_EFFORT ?? "low") as Effort;
+const EFFORT = (process.env.BESIDE_EFFORT ?? "medium") as Effort;
 
-/** If a safety check declines, another Claude model tries. */
-const DIRECT = { model: MODEL, betas: ["server-side-fallback-2026-07-01" as const], fallbacks: "default" as const };
+const DIRECT = { model: MODEL, big: BIG };
 const ROUTED = {
-  model: OPENROUTER_MODEL,
-  fallbacks: [{ model: "anthropic/claude-opus-4.8" }],
+  model: OPENROUTER_MODEL, big: "anthropic/claude-opus-5.6",
   // Pictures of people's screens go to Anthropic only, as the privacy page says, not to other companies running Claude.
   provider: { only: ["anthropic"] },
 };
@@ -29,13 +30,14 @@ export function openRouter(key: string, baseURL = "https://openrouter.ai/api"): 
 }
 
 /** The Claude API. Credentials come from the environment (ANTHROPIC_API_KEY or `ant auth login`). */
-export function claudeApi(client = new Anthropic({ timeout: 45_000 }), route: typeof DIRECT | typeof ROUTED = DIRECT): Model {
-  const once = async (ask: Ask) => {
+export function claudeApi(client = new Anthropic({ timeout: 45_000 }), { big, model: usual, ...route }: typeof DIRECT | typeof ROUTED = DIRECT): Model {
+  const once = async (ask: Ask, model: string, used?: Used) => {
+    const started = Date.now();
     try {
-      return await client.beta.messages.create({
-        ...route,
+      const r = await client.beta.messages.create({
+        ...route, model,
         max_tokens: 8000,
-        output_config: { effort: EFFORT, format: { type: "json_schema", schema: ask.schema as Record<string, unknown> } },
+        output_config: { effort: model === big ? "low" : EFFORT, format: { type: "json_schema", schema: ask.schema as Record<string, unknown> } },
         system: [{ type: "text", text: ask.system, cache_control: { type: "ephemeral" } }],
         messages: [{
           role: "user",
@@ -45,15 +47,20 @@ export function claudeApi(client = new Anthropic({ timeout: 45_000 }), route: ty
           ],
         }],
       });
+      const ok = r.stop_reason === "end_turn";
+      used?.({ model, ms: Date.now() - started, ok, ...(!ok && { why: String(r.stop_reason) }), ...counted(r.usage) });
+      return r;
     } catch (e) {
+      used?.({ model, ms: Date.now() - started, ok: false, why: e instanceof Anthropic.APIError ? `http ${e.status}` : (e as Error).name });
       if (e instanceof Anthropic.RateLimitError || e instanceof Anthropic.InternalServerError || e instanceof Anthropic.APIConnectionError)
         throw new Busy(e.message);
       throw e;
     }
   };
-  return async (ask) => {
-    let r = await once(ask);
-    if (r.stop_reason === "schema_enforcement_failed") r = await once(ask);
+  return async (ask, used, backup) => {
+    const model = backup ? big : usual;
+    let r = await once(ask, model, used);
+    if (r.stop_reason === "schema_enforcement_failed") r = await once(ask, model, used);
     if (r.stop_reason === "refusal") throw new Declined("declined");
     if (r.stop_reason !== "end_turn") throw new Error(`stopped early: ${r.stop_reason}`);
     const last = r.content.filter((b) => b.type === "text").at(-1);
@@ -63,13 +70,14 @@ export function claudeApi(client = new Anthropic({ timeout: 45_000 }), route: ty
 }
 
 /** Turns a recording (WAV, base64) into words. */
-export type Ears = (wav: string, lang: string) => Promise<string>;
+export type Ears = (wav: string, lang: string, used?: Used) => Promise<string>;
 
 const EARS_MODEL = process.env.BESIDE_EARS_MODEL ?? "openai/whisper-large-v3";
 
 export function openRouterEars(key: string, baseURL = "https://openrouter.ai/api"): Ears {
-  return async (wav, lang) => {
-    const base = new Intl.Locale(lang).language;
+  return async (wav, lang, used) => {
+    const base = new Intl.Locale(lang).language, started = Date.now();
+    const note = (ok: boolean, more: object = {}) => used?.({ model: EARS_MODEL, ms: Date.now() - started, ok, ...more });
     let r: Response;
     try {
       r = await fetch(`${baseURL}/v1/audio/transcriptions`, {
@@ -83,9 +91,10 @@ export function openRouterEars(key: string, baseURL = "https://openrouter.ai/api
           provider: { zdr: true, order: ["groq"] },
         }),
       });
-    } catch (e) { throw new Busy((e as Error).message); }
-    if (!r.ok) throw new Busy(`speech: ${r.status}`);
-    const { text } = await r.json() as { text?: unknown };
+    } catch (e) { note(false, { why: (e as Error).name }); throw new Busy((e as Error).message); }
+    if (!r.ok) { note(false, { why: `http ${r.status}` }); throw new Busy(`speech: ${r.status}`); }
+    const { text, usage } = await r.json() as { text?: unknown; usage?: unknown };
+    note(typeof text === "string", counted(usage));
     if (typeof text !== "string") throw new Busy("speech: no text");
     return text.trim().slice(0, 1000);
   };

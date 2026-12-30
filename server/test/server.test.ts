@@ -135,10 +135,10 @@ test("an unbundled language is translated once, then remembered; a broken one is
 });
 
 test("the Claude request is what the API expects, and its stops are handled", async () => {
-  const seen: any[] = []; const replies = ["schema_enforcement_failed", "end_turn", "refusal"];
+  const seen: any[] = []; const replies = ["schema_enforcement_failed", "end_turn", "refusal", "end_turn"];
   const api = httpServer(async (req, res) => {
     let b = ""; for await (const c of req) b += c;
-    seen.push({ body: JSON.parse(b), beta: req.headers["anthropic-beta"] });
+    seen.push({ body: JSON.parse(b) });
     const stop_reason = replies.shift();
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "x",
       content: stop_reason === "end_turn" ? [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: "{\"a\":1}" }] : [],
@@ -149,8 +149,9 @@ test("the Claude request is what the API expects, and its stops are handled", as
   const ask = { system: "S", text: "T", image: "/9j/AA", schema: { type: "object" } };
   assert.deepEqual(await m(ask), { a: 1 });
   await assert.rejects(m(ask), Declined);
-  assert.equal(seen.length, 3);
-  assert.match(seen[0].beta, /server-side-fallback-2026-07-01/);
+  assert.deepEqual(await m(ask, undefined, true), { a: 1 });
+  const [small, big] = ["claude-haiku-5-5", "claude-opus-5-6"];
+  assert.deepEqual(seen.map((x) => x.body.model), [small, small, small, big]);
   assert.equal(seen[0].body.output_config.format.type, "json_schema");
   assert.equal(seen[0].body.messages[0].content[0].type, "image");
   api.close();
@@ -170,7 +171,7 @@ test("through OpenRouter: its key, its names, Anthropic only", async () => {
   assert.equal(seen.url.split("?")[0], "/api/v1/messages");
   assert.equal(seen.headers.authorization, "Bearer k");
   assert.equal(seen.headers["x-api-key"], undefined);
-  assert.equal(seen.body.model, "anthropic/claude-opus-5.6");
+  assert.equal(seen.body.model, "anthropic/claude-haiku-5.5");
   assert.deepEqual(seen.body.provider, { only: ["anthropic"] });
   assert.equal(seen.body.output_config.format.type, "json_schema");
   api.close();
