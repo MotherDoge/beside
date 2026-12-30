@@ -14,7 +14,7 @@ export interface StepRequest {
   mode: Mode;
   task: string;                 // what the person asked for, in their words
   said?: string;                // something they said during the task
-  history: { say: string; result: string }[];
+  history: { say: string; result: string; note?: string }[];
   screen: {
     width: number; height: number;  // of the picture; every box uses these pixels
     app?: string;
@@ -30,6 +30,7 @@ export type Kind = (typeof SHOW_KINDS | typeof PHONE_KINDS | typeof COMPUTER_KIN
 const kinds = (r: Pick<StepRequest, "mode" | "platform">): readonly Kind[] =>
   r.mode === "show" ? SHOW_KINDS : r.platform === "android" ? PHONE_KINDS : COMPUTER_KINDS;
 const POINTS = new Set<Kind>(["tap", "double", "hold", "type", "scroll", "yours"]);
+const NOTE = 400;
 const DIRECTIONS = ["up", "down", "left", "right"] as const;
 
 export interface Step {
@@ -44,6 +45,8 @@ export interface Step {
   direction?: (typeof DIRECTIONS)[number];
   submit?: boolean;
   keys?: string | null;
+  /** What was read on this screen and is needed later. The app sends it back with the history: nothing else remembers earlier screens. */
+  note?: string | null;
 }
 
 /** The JSON the model must return. `target_id` is turned into `box` by checkStep. */
@@ -81,8 +84,10 @@ export const STEP_SCHEMA = {
 
 const doSchema = (all: readonly Kind[]) => ({
   ...STEP_SCHEMA,
-  required: [...STEP_SCHEMA.required, "direction", "submit", ...(all === COMPUTER_KINDS ? ["keys"] : [])],
+  required: ["note", ...STEP_SCHEMA.required, "direction", "submit", ...(all === COMPUTER_KINDS ? ["keys"] : [])],
   properties: {
+    // First, so that the screen is read before the next action is chosen.
+    note: { type: ["string", "null"], description: "Facts on this screen that the job will need later, or null." },
     ...STEP_SCHEMA.properties,
     kind: { type: "string", enum: [...all] },
     say: { type: "string", description: "What the person sees, in their language." },
@@ -140,7 +145,8 @@ export function checkRequest(v: any): StepRequest {
     mode: v.mode === "do" && v.platform !== "ios" ? "do" : "show",
     ...(v.said && { said: text(v.said, 1000, "said") }),
     history: (Array.isArray(v.history) ? v.history.slice(-40) : []).map((h: any) => ({
-      say: text(h?.say ?? "", 400, "say"), result: text(h?.result ?? "", 200, "result") })),
+      say: text(h?.say ?? "", 400, "say"), result: text(h?.result ?? "", 200, "result"),
+      ...(h?.note && { note: text(h.note, NOTE, "note") }) })),
   };
 }
 
@@ -175,6 +181,7 @@ export function checkStep(raw: any, req: StepRequest): Step {
       direction: DIRECTIONS.includes(raw.direction) ? raw.direction : "down",
       submit: raw.submit === true,
       keys: raw.kind === "keys" ? checkKeys(raw.keys) : null,
+      note: typeof raw.note === "string" && raw.note.trim() ? raw.note.trim().slice(0, NOTE) : null,
     }),
   };
 }

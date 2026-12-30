@@ -30,6 +30,12 @@ test("it does the whole job by itself and knows what it did", async () => {
   assert.deepEqual(asked[2].history, [{ say: "Opening Mail", result: "open app Mail: done" }, { say: "New mail", result: "keys cmd+n: done" }]);
 });
 
+test("what it noted on a screen stays with the job", async () => {
+  const { s, asked } = rig([step("scroll", "Looking", { note: "Frontier $158", direction: "down" }), step("tap", "Choose it?", { careful: true, note: "United $177" }), step("done", "Ready")]);
+  await s.ask("Cheapest flight"); await s.no();
+  assert.deepEqual(asked[2].history.map((h) => h.note), ["Frontier $158", "United $177"]);
+});
+
 test("sending waits for a yes, and a no is a no", async () => {
   const send = step("tap", "Send it to Ana?", { careful: true, box: { x: 1, y: 2, w: 3, h: 4 } });
   const a = rig([send, step("done", "Sent")]);

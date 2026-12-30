@@ -61,7 +61,7 @@ class Session(
     private fun clear() { pause(); task = null; history.clear(); step = null; seen = null; lastSaid = null; doing = null; alone = 0; asking = false }
 
     private fun record(result: String) {
-        step?.let { history += Past(it.say, result) }
+        step?.let { history += Past(it.say, result, it.note) }
         step = null; asking = false; alone = 0
     }
 
@@ -95,7 +95,7 @@ class Session(
                     show(Showing.Shown(s, seen))
                     if (++alone > MOST) return
                     watch()
-                    history += Past(s.say, "the screen changed after this"); step = null
+                    history += Past(s.say, "the screen changed after this", s.note); step = null
                 }
                 else -> return show(Showing.Shown(s, seen))
             }
@@ -106,7 +106,7 @@ class Session(
         doing = s.say
         show(Showing.Working(doing))
         val how = try { act(s, seen) } catch (e: CancellationException) { throw e } catch (e: Exception) { "it did not work" }
-        history += Past(s.say, "${before}${describe(s)}: $how")
+        history += Past(s.say, "${before}${describe(s)}: $how", s.note)
         step = null
     }
 

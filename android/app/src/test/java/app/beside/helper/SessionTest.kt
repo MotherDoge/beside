@@ -38,6 +38,12 @@ class SessionTest {
         assertTrue(Showing.Working("Opening Mail") in r.shown)
     }
 
+    @Test fun `what it noted on a screen stays with the job`() = runTest {
+        val r = rig(step("tap", "Looking", id = 7).copy(note = "Frontier $158"), step("tap", "Choose it?", careful = true, id = 7).copy(note = "United $177"), step("done"))
+        r.session.ask("cheapest flight"); r.session.no()
+        assertEquals(listOf("Frontier $158", "United $177"), r.asked[2].history.map { it.note })
+    }
+
     @Test fun `sending waits for a yes`() = runTest {
         val r = rig(step("tap", "Send it to Ana?", careful = true, id = 7), step("done"))
         r.session.ask("x")

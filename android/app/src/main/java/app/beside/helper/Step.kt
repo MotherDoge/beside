@@ -24,7 +24,7 @@ class Look(val width: Int, val height: Int, val scale: Float, val app: String?, 
 data class Open(val what: String, val value: String)
 
 data class Step(val kind: String, val say: String, val box: Box?, val typeText: String?, val careful: Boolean, val open: Open?,
-                val targetId: Int? = null, val direction: String = "down", val submit: Boolean = false) {
+                val targetId: Int? = null, val direction: String = "down", val submit: Boolean = false, val note: String? = null) {
     companion object {
         fun from(j: JSONObject) = Step(
             kind = j.getString("kind"),
@@ -36,16 +36,18 @@ data class Step(val kind: String, val say: String, val box: Box?, val typeText: 
             targetId = if (j.isNull("target_id")) null else j.getInt("target_id"),
             direction = j.optString("direction", "down"),
             submit = j.optBoolean("submit"),
+            note = if (j.isNull("note")) null else j.getString("note"),
         )
     }
 }
 
-data class Past(val say: String, val result: String)
+/** [note] is all that is left of a screen once it is gone. */
+data class Past(val say: String, val result: String, val note: String? = null)
 
 class Question(val task: String, val said: String?, val history: List<Past>, val look: Look?) {
     fun json(lang: String): JSONObject = JSONObject()
         .put("lang", lang).put("platform", "android").put("mode", "do").put("task", task).putOpt("said", said)
-        .put("history", JSONArray(history.map { JSONObject().put("say", it.say).put("result", it.result) }))
+        .put("history", JSONArray(history.map { JSONObject().put("say", it.say).put("result", it.result).putOpt("note", it.note) }))
         .put("screen", look?.let { l ->
             JSONObject().put("width", l.width).put("height", l.height).putOpt("app", l.app).putOpt("image", l.jpeg)
                 .put("elements", JSONArray(l.elements.map { e ->

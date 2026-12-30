@@ -153,7 +153,7 @@ class PhoneTest {
     // ---- the request --------------------------------------------------------------------
     @Test fun `sends what the server expects`() {
         val look = Look(400, 800, 2.7f, "Mail", "/9j/AAAA", listOf(Element(1, "button", "Send", Box(1, 2, 3, 4))))
-        val j = Question("write to Ana", null, listOf(Past("Touch Mail", "ok")), look).json("pt-BR")
+        val j = Question("write to Ana", null, listOf(Past("Touch Mail", "ok", "3 new")), look).json("pt-BR")
         assertEquals("android", j.getString("platform"))
         assertFalse(j.has("said"))
         assertEquals("[1,2,3,4]", j.getJSONObject("screen").getJSONArray("elements").getJSONObject(0).getJSONArray("box").toString())

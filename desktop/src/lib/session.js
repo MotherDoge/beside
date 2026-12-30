@@ -43,7 +43,7 @@ export class Session {
   stop() { this.reset(); this.d.show({ view: "rest" }); }
 
   #record(result) {
-    if (this.step) this.history.push({ say: this.step.say, result });
+    if (this.step) this.history.push(past(this.step, result));
     this.step = null; this.asking = false; this.alone = 0;
   }
 
@@ -80,7 +80,7 @@ export class Session {
         if (++this.alone > MOST) return;
         await this.d.watch(screen, signal);
         signal.throwIfAborted();
-        this.history.push({ say: step.say, result: "the screen changed after this" });
+        this.history.push(past(step, "the screen changed after this"));
         this.step = null;
       } else { this.d.show({ view: step.kind, step }); return; }
     }
@@ -93,10 +93,13 @@ export class Session {
     try { how = await this.d.act(step, this.screen, signal); }
     catch (e) { signal.throwIfAborted(); if (e.code) throw e; how = "it did not work"; }
     signal.throwIfAborted();
-    this.history.push({ say: step.say, result: `${before}${describe(step)}: ${how}` });
+    this.history.push(past(step, `${before}${describe(step)}: ${how}`));
     this.step = null;
   }
 }
+
+/** The note is all that is left of a screen once it is gone. */
+const past = ({ say, note }, result) => ({ say, result, ...(note && { note }) });
 
 /** What was pressed, for the next choice: the words on show say only what it is for. */
 function describe(s) {

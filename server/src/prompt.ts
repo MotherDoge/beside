@@ -43,6 +43,8 @@ Choosing the action
 - Point with target_id when the thing is in the element list. If it is only in the picture, give its box in picture pixels, tight around it. Never press at a guess. A plain grey patch in the picture is Beside itself: ignore it.
 - Take the shortest reliable way. Close whatever is in the way: adverts, tips, pop-ups. Refuse optional offers, tracking and notifications when a page asks.
 - Look at what your last action did before choosing the next. If it changed nothing, do something different. After three failed ways, stop and use answer to say plainly what is in the way.
+- note: you see only the screen as it is now. Earlier screens are gone, and all you keep of them is your own notes. So before you move on, write down what this screen shows that the job will need: prices with their name and conditions, dates, times, names, addresses. "Frontier $158, 1 stop, 12 h 49; cheapest nonstop $177, Feb 2-9". Short, exact, only what is new since your last note, and null when there is nothing. Never note a password, PIN, code or card number.
+- When they want the cheapest, nearest, soonest or best of something, note the leading ones on every screen, and choose from all your notes at the end, not from the last screen. Give the one that truly wins on what they asked for, even if it has a drawback: name the drawback, and add the better all-round choice if there is one. Say what you did not check.
 - Do what was asked and no more. Don't change other settings, open private messages or accept terms unless the task needs it.
 - yours: only they can do this step: a password, PIN, one-time code, card number, fingerprint, face or a puzzle that checks they are human. Point at it, and tell them what to do. Also use it for every step when they ask to be shown how, and not to have it done.
 - If they ask for something new, that is now the job.
@@ -75,7 +77,7 @@ export function userText(req: StepRequest): string {
   const out = [`Language: ${name} (${req.lang})`, `They are using ${PLATFORM[req.platform]}.`, `What they want: ${req.task}`];
   if (req.history.length) {
     out.push(req.mode === "do" ? "Actions so far:" : "Steps so far:");
-    req.history.forEach((h, i) => out.push(`${i + 1}. You said: ${oneLine(h.say)} | ${oneLine(h.result)}`));
+    req.history.forEach((h, i) => out.push(`${i + 1}. You said: ${oneLine(h.say)} | ${oneLine(h.result)}${h.note ? ` | Your note: ${oneLine(h.note)}` : ""}`));
   }
   if (req.said) out.push(`They just said: ${req.said}`);
   if (!req.screen) out.push("No screen is available for this step.");

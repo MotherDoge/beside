@@ -227,3 +227,15 @@ test("a voice becomes words, through a company that keeps no recordings", async 
   assert.equal((await call(base, "/v1/hear", token, { lang: "en", wav })).status, 501);
   s.close(); api.close();
 });
+
+test("what was read on an earlier screen comes back as the model's own note", async () => {
+  next = { ...answer, note: ` Frontier $158 ${"x".repeat(900)}`, direction: null, submit: false };
+  const { body: { token } } = await call(base, "/v1/device");
+  const doing = { ...good, mode: "do", history: [{ say: "Looking", result: "scroll down: done", note: "Frontier $158\n1 stop" }, { say: "Going on", result: "done" }] };
+  const r = await call(base, "/v1/step", token, doing);
+  assert.match(r.body.note, /^Frontier \$158 x+$/);
+  assert.equal(r.body.note.length, 400);
+  assert.match(last!.text, /1\. You said: Looking \| scroll down: done \| Your note: Frontier \$158 1 stop\n2\. You said: Going on \| done\n/);
+  assert.equal(checkStep({ ...answer, note: "  " }, checkRequest(doing)).note, null);
+  assert.equal("note" in checkStep({ ...answer, note: "x" }, checkRequest(good)), false);
+});
