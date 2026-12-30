@@ -15,6 +15,7 @@ export interface StepRequest {
   task: string;                 // what the person asked for, in their words
   said?: string;                // something they said during the task
   history: { say: string; result: string; note?: string }[];
+  computer?: boolean;           // the phone is connected to the person's computer and can pass a job on to it
   screen: {
     width: number; height: number;  // of the picture; every box uses these pixels
     app?: string;
@@ -25,10 +26,12 @@ export interface StepRequest {
 
 const SHOW_KINDS = ["tap", "type", "scroll", "wait", "answer", "ask", "done", "danger"] as const;
 const PHONE_KINDS = ["open", "tap", "hold", "type", "scroll", "back", "home", "wait", "yours", "answer", "ask", "done", "danger"] as const;
+/** On a phone that is connected to a computer: the job goes there. */
+const LINKED_KINDS = [...PHONE_KINDS, "computer"] as const;
 const COMPUTER_KINDS = ["open", "tap", "double", "hold", "type", "keys", "scroll", "wait", "yours", "answer", "ask", "done", "danger"] as const;
-export type Kind = (typeof SHOW_KINDS | typeof PHONE_KINDS | typeof COMPUTER_KINDS)[number];
-const kinds = (r: Pick<StepRequest, "mode" | "platform">): readonly Kind[] =>
-  r.mode === "show" ? SHOW_KINDS : r.platform === "android" ? PHONE_KINDS : COMPUTER_KINDS;
+export type Kind = (typeof SHOW_KINDS | typeof LINKED_KINDS | typeof COMPUTER_KINDS)[number];
+const kinds = (r: Pick<StepRequest, "mode" | "platform" | "computer">): readonly Kind[] =>
+  r.mode === "show" ? SHOW_KINDS : r.platform !== "android" ? COMPUTER_KINDS : r.computer ? LINKED_KINDS : PHONE_KINDS;
 const POINTS = new Set<Kind>(["tap", "double", "hold", "type", "scroll", "yours"]);
 const NOTE = 400;
 const DIRECTIONS = ["up", "down", "left", "right"] as const;
@@ -96,9 +99,9 @@ const doSchema = (all: readonly Kind[]) => ({
     ...(all === COMPUTER_KINDS && { keys: { type: ["string", "null"], description: "For keys: a shortcut such as cmd+l, ctrl+shift+t, escape." } }),
   },
 });
-const PHONE_SCHEMA = doSchema(PHONE_KINDS), COMPUTER_SCHEMA = doSchema(COMPUTER_KINDS);
+const PHONE_SCHEMA = doSchema(PHONE_KINDS), LINKED_SCHEMA = doSchema(LINKED_KINDS), COMPUTER_SCHEMA = doSchema(COMPUTER_KINDS);
 export const schemaFor = (r: StepRequest): object =>
-  r.mode === "show" ? STEP_SCHEMA : r.platform === "android" ? PHONE_SCHEMA : COMPUTER_SCHEMA;
+  r.mode === "show" ? STEP_SCHEMA : r.platform !== "android" ? COMPUTER_SCHEMA : r.computer ? LINKED_SCHEMA : PHONE_SCHEMA;
 
 export class BadRequest extends Error {}
 
@@ -143,6 +146,7 @@ export function checkRequest(v: any): StepRequest {
   return {
     lang: checkLang(v.lang), platform: v.platform, task, screen,
     mode: v.mode === "do" && v.platform !== "ios" ? "do" : "show",
+    ...(v.computer === true && v.platform === "android" && { computer: true }),
     ...(v.said && { said: text(v.said, 1000, "said") }),
     history: (Array.isArray(v.history) ? v.history.slice(-40) : []).map((h: any) => ({
       say: text(h?.say ?? "", 400, "say"), result: text(h?.result ?? "", 200, "result"),
@@ -173,7 +177,7 @@ export function checkStep(raw: any, req: StepRequest): Step {
     kind: raw.kind,
     say: raw.say.trim().slice(0, 600),
     box,
-    type_text: raw.kind === "type" && typeof raw.type_text === "string" ? raw.type_text.slice(0, 2000) : null,
+    type_text: ["type", "computer"].includes(raw.kind) && typeof raw.type_text === "string" ? raw.type_text.slice(0, 2000) : null,
     careful: raw.careful === true,
     open: raw.kind === "danger" ? null : checkOpen(raw.open),
     ...(req.mode === "do" && {

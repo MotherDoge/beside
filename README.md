@@ -8,6 +8,8 @@ A patient helper for older people. They say what they want, in their own languag
 | **Mac, Windows** | Does the job in any program (also Ctrl or Cmd + Shift + Space) |
 | **iPhone, iPad** | Tells them what to touch while they share their screen. iOS lets no app press in another. |
 
+An Android phone can be connected to a Mac or Windows computer on the same Wi-Fi: say "On my computer, show my photos" to the phone, and it happens there. The Yes, the No and the stop button are then on the phone too.
+
 It asks for a Yes before it sends, buys, books, deletes, installs or allows anything. It leaves passwords and codes to the person. The yellow button stops it at any time, and it gives up after 40 actions.
 
 One design rule: **yellow means "touch this"** and is used for nothing else, apart from the line that goes round while Beside works.
@@ -54,7 +56,11 @@ Test builds (the debug `.apk`, or a desktop installer made without a server addr
 
 Installing the `.apk` by hand: Android 13 and later blocks the accessibility switch for apps from outside a store. Open the phone's Settings, Apps, Beside, the three dots, "Allow restricted settings".
 
+## Phone and computer
+The two talk directly over the Wi-Fi, never through the server (`desktop/src/lib/link.js`, `android/…/Link.kt`, TCP port 47830). They are connected once: the phone shows six digits and the person types them on the computer. After that every message is encrypted, numbered and works only once. The port is closed until someone connects a phone. A Yes counts only for the question it was given to, and the computer stops working if it hears nothing from the phone for 30 seconds.
+
 ## Known limits
+- For a job from the phone, the computer has to be on, awake and unlocked, with Beside open, on the same Wi-Fi. A guest Wi-Fi often keeps devices apart. Windows asks once whether Beside may use the network.
 - Some apps keep their screen private (banks). Beside says so and doesn't look.
 - Voices are turned into words by Whisper through OpenRouter, only at companies that keep nothing. Without an OpenRouter key on the server, Android uses the phone's own speech service, and Mac and Windows can only be written to.
 - One job takes about 3 to 10 steps, and each step is one paid AI request.

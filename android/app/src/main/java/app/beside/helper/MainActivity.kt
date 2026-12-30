@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.window.OnBackInvokedDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -37,6 +38,8 @@ class MainActivity : Activity(), CoroutineScope by MainScope() {
         var waitingForSwitch = false
         /** One of our own pages with a yellow button is on the screen. */
         var busy = false
+        /** Pages the person went to. Coming back to the app must not take them away. */
+        private val INSIDE = setOf("settings", "language", "computer")
     }
 
     override fun onCreate(saved: Bundle?) {
@@ -54,13 +57,13 @@ class MainActivity : Activity(), CoroutineScope by MainScope() {
         if (android.os.Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
     }
 
-    override fun onResume() { super.onResume(); if (where != "settings" && where != "language") next() else busy(true) }
+    override fun onResume() { super.onResume(); if (where !in INSIDE) next() else busy(true) }
     override fun onPause() { super.onPause(); busy(false) }
     private fun busy(now: Boolean) { busy = now; HelperService.now?.changed() }
     override fun onDestroy() { cancel(); super.onDestroy() }
     // Android 13 and later use the callback registered in onCreate.
     @android.annotation.SuppressLint("GestureBackNavigation") @Deprecated("Android 12 and older") override fun onBackPressed() = back()
-    private fun back() { if (prefs.langChosen && (where == "settings" || where == "language")) next() else moveTaskToBack(true) }
+    private fun back() { if (where == "computer") settings() else if (prefs.langChosen && where in INSIDE) next() else moveTaskToBack(true) }
 
     /** The first thing that is still missing. */
     private fun next(): Unit = when {
@@ -172,9 +175,37 @@ class MainActivity : Activity(), CoroutineScope by MainScope() {
             kit.act(t["language"]) { keep(); language() },
             kit.column(kit.body(t["text_size"]), kit.pair(*sizes.toTypedArray()), gap = 6),
             kit.act((if (prefs.readAloud) "✓ " else "☐ ") + t["read_aloud"]) { prefs.readAloud = !prefs.readAloud; again() },
+            kit.act(t["computer_title"]) { keep(); computer() },
             kit.column(kit.title(t["trusted_title"]), kit.body(t["trusted_body"]), gap = 4),
             kit.column(kit.body(t["trusted_name"]), name, kit.body(t["trusted_phone"]), phone, gap = 6),
             kit.touch(t["save"]) { keep(); next() })
+    }
+
+    private var finding: Job? = null
+
+    /** Connects this phone to the person's computer. */
+    private fun computer(trouble: String? = null) {
+        finding?.cancel()
+        val name = app.computer.name
+        if (name != null) return page("computer", kit.title(t["computer_title"]), kit.body(t.named("computer_ready", name)),
+            kit.touch(t["close"]) { next() }, kit.act(t.named("computer_forget", name)) { app.computer.forget(); computer() })
+        page("computer", kit.title(t["computer_title"]), trouble?.let { kit.body(t[it]) }, kit.body(t["computer_body"]), kit.body(t.named("computer_steps", t["phone_connect"])),
+            kit.touch(t["computer_find"]) { find() }, kit.act(t["back"]) { settings() })
+    }
+
+    private fun find() {
+        val back = kit.act(t["back"]) { computer() }
+        page("computer", kit.title(t["computer_title"]), kit.body(t["computer_looking"]), back)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        finding = launch {
+            try {
+                app.computer.connect { code -> runOnUiThread {
+                    if (finding?.isActive == true) page("computer", kit.title(t["computer_title"]), kit.body(t["computer_code"]), kit.number(code), back)
+                } }
+                computer()
+            } catch (e: Trouble) { computer(e.code) }
+            finally { window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        }
     }
 
     private fun page(id: String, vararg views: View?) {

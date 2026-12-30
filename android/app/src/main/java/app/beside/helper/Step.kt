@@ -44,9 +44,10 @@ data class Step(val kind: String, val say: String, val box: Box?, val typeText: 
 /** [note] is all that is left of a screen once it is gone. */
 data class Past(val say: String, val result: String, val note: String? = null)
 
-class Question(val task: String, val said: String?, val history: List<Past>, val look: Look?) {
+class Question(val task: String, val said: String?, val history: List<Past>, val look: Look?, val computer: Boolean = false) {
     fun json(lang: String): JSONObject = JSONObject()
         .put("lang", lang).put("platform", "android").put("mode", "do").put("task", task).putOpt("said", said)
+        .put("computer", computer)
         .put("history", JSONArray(history.map { JSONObject().put("say", it.say).put("result", it.result).putOpt("note", it.note) }))
         .put("screen", look?.let { l ->
             JSONObject().put("width", l.width).put("height", l.height).putOpt("app", l.app).putOpt("image", l.jpeg)
@@ -57,5 +58,5 @@ class Question(val task: String, val said: String?, val history: List<Past>, val
         } ?: JSONObject.NULL)
 }
 
-/** Something went wrong that the card can explain: offline, busy, limit, declined, screen. */
+/** Something went wrong that the panel can explain, by its name in Panel.error. */
 class Trouble(val code: String) : Exception(code)

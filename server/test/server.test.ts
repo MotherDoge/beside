@@ -239,3 +239,15 @@ test("what was read on an earlier screen comes back as the model's own note", as
   assert.equal(checkStep({ ...answer, note: "  " }, checkRequest(doing)).note, null);
   assert.equal("note" in checkStep({ ...answer, note: "x" }, checkRequest(good)), false);
 });
+
+test("a job can go to the computer only from a phone that is connected to one", async () => {
+  next = { ...answer, kind: "computer", say: "Asking your computer", type_text: "show my photos", note: null, direction: null, submit: false };
+  const { body: { token } } = await call(base, "/v1/device");
+  const linked = { ...good, mode: "do", computer: true };
+  const r = await call(base, "/v1/step", token, linked);
+  assert.equal(r.body.kind, "computer"); assert.equal(r.body.type_text, "show my photos");
+  assert.match(last!.text, /Their computer is connected\./);
+  assert.notEqual((await call(base, "/v1/step", token, { ...linked, computer: false })).status, 200);
+  assert.match(last!.text, /No computer is connected\./);
+  assert.equal(checkRequest({ ...linked, platform: "mac" }).computer, undefined);
+});

@@ -127,4 +127,35 @@ class SessionTest {
         assertTrue(ear(20 to 400f, 30 to 5000f, 60 to 400f).let { it.finished && it.spoken })   // a noisy room
         assertTrue(ear(900 to 5000f).finished)
     }
+
+    @Test fun `a job for the computer goes there, and its question is answered from here`() = runTest {
+        val orders = mutableListOf<Order>(); val shown = mutableListOf<Showing>()
+        val there = ArrayDeque(listOf(Far(3, "working", "Opening Mail", null), Far(3, "working", "Opening Mail", null), Far(4, "confirm", "Send it to Ana?", null)))
+        var now = Far(5, "done", "Sent", null)
+        val s = Session(CoroutineScope(UnconfinedTestDispatcher(testScheduler)), look = { look }, think = { assertTrue(it.computer); step("computer").copy(typeText = "write to Ana") },
+            act = { _, _ -> fail("nothing happens on the phone"); "" }, watch = {}, show = { shown += it }, linked = { true },
+            computer = { o -> orders += o; if (o.what in setOf("yes", "stop")) now else there.removeFirstOrNull() ?: Far(4, "confirm", "Send it to Ana?", null) })
+        s.ask("write to Ana on my computer")
+        testScheduler.advanceTimeBy(3000)
+        assertEquals(Order("ask", "write to Ana"), orders[0])
+        assertEquals("Send it to Ana?", (shown.last() as Showing.Confirm).step.say)
+        assertEquals(1, shown.count { it is Showing.Confirm })
+        s.yes()
+        assertTrue(Order("yes", at = 4) in orders)
+        assertEquals("Sent", (shown.last() as Showing.Shown).step.say)
+        s.stop()
+        assertEquals("stop", orders.last().what)
+        assertEquals(Showing.Idle, shown.last())
+    }
+
+    @Test fun `a computer that is off is said plainly, and trying again starts the same job`() = runTest {
+        val orders = mutableListOf<Order>(); val shown = mutableListOf<Showing>(); var on = false
+        val s = Session(CoroutineScope(UnconfinedTestDispatcher(testScheduler)), look = { look }, think = { step("computer").copy(typeText = "show my photos") },
+            act = { _, _ -> "" }, watch = {}, show = { shown += it }, linked = { true },
+            computer = { o -> orders += o; if (on) Far(1, "done", "There they are", null) else throw Trouble("computer_off") })
+        s.ask("x")
+        assertEquals(Showing.Error("computer_off"), shown.last())
+        on = true; s.retry()
+        assertEquals(List(2) { Order("ask", "show my photos") }, orders)
+    }
 }

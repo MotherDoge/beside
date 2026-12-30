@@ -65,7 +65,8 @@ class HelperService : AccessibilityService(), PanelActions {
         hands = Hands(this, opener, ::screen, ::aside)
         val eyes = Eyes(this, ::screen, ::mine)
         session = Session(scope, look = { delay(100); eyes.look() }, think = app.api::step,
-            act = { s, look -> var how = ""; settle(s.kind) { how = hands.act(s, look) }; how }, watch = ::watch, show = ::show)
+            act = { s, look -> var how = ""; settle(s.kind) { how = hands.act(s, look) }; how }, watch = ::watch, show = ::show,
+            linked = { app.computer.name != null }, computer = app.computer::send)
         ring = Ring(this)
         panel = Panel(this, kit, prefs, this)
         bubble = Bubble(this).also(::touchable)
@@ -240,13 +241,13 @@ class HelperService : AccessibilityService(), PanelActions {
         ring.visibility = View.GONE
         when (v) {
             is Showing.Idle -> rest()
-            is Showing.Working -> { speaker.hush(); say(Bubble.Mode.WORKING) { working(v.doing) } }
-            is Showing.Confirm -> { say(Bubble.Mode.IDLE) { confirm(v.step) }; aloud(v.step.say) }
+            is Showing.Working -> { speaker.hush(); say(Bubble.Mode.WORKING) { working(v.doing, v.far) } }
+            is Showing.Confirm -> { say(Bubble.Mode.IDLE) { confirm(v.step, v.far) }; aloud(v.step.say) }
             is Showing.Error -> say(Bubble.Mode.IDLE) { error(v.code) }
             is Showing.Shown -> {
                 val s = v.step
                 val at = s.box?.let { b -> v.look?.let { b.scaled(it.scale) } }
-                say(Bubble.Mode.IDLE, at?.let { Rect(it.x, it.y, it.right, it.bottom) }) { shown(s) }
+                say(Bubble.Mode.IDLE, at?.let { Rect(it.x, it.y, it.right, it.bottom) }) { shown(s, v.far) }
                 if (at != null) { ring.visibility = View.VISIBLE; ring.point(at) }
                 aloud(if (s.kind == "danger") "${app.words["danger_title"]} ${s.say}" else s.say)
                 // "All done" goes away by itself, when there has been time to read it.

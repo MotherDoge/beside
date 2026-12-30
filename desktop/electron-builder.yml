@@ -33,6 +33,7 @@ mac:
   gatekeeperAssess: false
   extendInfo:
     NSMicrophoneUsageDescription: Beside listens to your question after you press the button.
+    NSLocalNetworkUsageDescription: Beside listens for your phone on your Wi-Fi after you connect it.
     NSScreenCaptureUsageDescription: Beside looks at the screen when you ask for help.
   files:
     - "!node_modules/@nut-tree-fork/{libnut-linux,libnut-win32}/**"

@@ -26,7 +26,7 @@ const RTL = /^(ar|he|fa|ur|ps|sd|ug|yi|dv|ckb)\b/;
 function page(title, ...body) {
   return [
     h("div", { className: "top" }, h("strong", {}, title ?? "Beside"),
-      ["settings", "ready"].includes(v.view) && h("button", { onclick: () => send("stop") }, t.close)),
+      ["settings", "ready", "phone"].includes(v.view) && h("button", { onclick: () => send("stop") }, t.close)),
     h("div", { className: "in" }, ...body),
   ];
 }
@@ -132,6 +132,16 @@ const views = {
     setTimeout(() => box.focus());
     return beside("wide", [v.note && h("span", { role: "alert" }, v.note), box], key(t.send_question, go, true), key(t.close, () => send("stop")));
   },
+  // The phone shows six digits, and the person types them here.
+  phone: () => {
+    if (v.state === "ready") return page(t.phone_connect, h("p", { role: "status" }, fill(t.phone_ready, v.phone)), touch(t.close, () => send("stop")));
+    if (v.state !== "code") return page(t.phone_connect, ["wrong", "closed"].includes(v.state) && h("p", { role: "alert" }, t[v.state === "wrong" ? "phone_wrong" : "phone_closed"]),
+      v.state !== "closed" && h("p", { className: "pre" }, fill(t.phone_steps, t.computer_title)), v.state === "closed" && touch(t.try_again, () => send("phone")));
+    const box = h("input", { type: "text", inputMode: "numeric", className: "code", maxLength: 9, autocomplete: "off", ariaLabel: t.phone_code, onkeydown: (e) => { if (e.key === "Enter") go(); } });
+    const go = () => { if (box.value.trim()) send("phoneCode", box.value); else box.focus(); };
+    setTimeout(() => box.focus());
+    return page(t.phone_connect, h("p", {}, t.phone_code), box, touch(t.phone_check, go));
+  },
   settings: () => {
     const size = v.size;
     const sizes = [["normal", t.text_normal], ["large", t.text_large], ["largest", t.text_largest]];
@@ -141,6 +151,7 @@ const views = {
       act(t.language, async () => { await save(); send("chooseLanguage"); }),
       h("fieldset", { className: "choice" }, h("legend", {}, t.text_size), sizes.map(([k, l]) => act(l, async () => { await save({ size: k }); send("settings"); }, { ariaPressed: String(size === k) }))),
       act(`${v.readAloud ? "☑" : "☐"} ${t.read_aloud}`, async () => { await save({ readAloud: !v.readAloud }); send("settings"); }, { ariaPressed: String(v.readAloud), className: "act" }),
+      act(v.phone ? fill(t.computer_forget, v.phone) : t.phone_connect, async () => { await save(); send(v.phone ? "phoneForget" : "phone"); }),
       h("div", {}, h("h1", {}, t.trusted_title), h("p", { className: "quiet" }, t.trusted_body)),
       h("label", {}, t.trusted_name, name), h("label", {}, t.trusted_phone, phone),
       touch(t.save, async () => { await save(); send("stop"); }));

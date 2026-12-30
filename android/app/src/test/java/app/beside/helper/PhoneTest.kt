@@ -208,6 +208,9 @@ class PhoneTest {
         one("yours-hi", "hi", 1.2f) { shown(step("yours", "यहाँ अपना पासवर्ड लिखिए।")) }
         one("error") { error("offline") }
         one("write") { typed(null) }
+        one("far-working") { working("Opening Mail", true) }
+        one("far-confirm") { confirm(step("tap", "Send this photo to Maria Lopez?"), true) }
+        one("far-off") { error("computer_off") }
     }
 
     @Test fun `walks through first start in order`() {

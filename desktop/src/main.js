@@ -1,5 +1,6 @@
-import { app, BrowserWindow, clipboard, desktopCapturer, globalShortcut, ipcMain, Menu, nativeImage, screen, session as electronSession, shell, systemPreferences, Tray } from "electron";
+import { app, BrowserWindow, clipboard, desktopCapturer, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, powerSaveBlocker, screen, session as electronSession, shell, systemPreferences, Tray } from "electron";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { Session } from "./lib/session.js";
 import { Api } from "./lib/api.js";
@@ -7,6 +8,7 @@ import { Store } from "./lib/store.js";
 import { Words, languages } from "./lib/words.js";
 import { wav } from "./lib/sound.js";
 import { changed, cover, overlaps, settledChange } from "./lib/picture.js";
+import { Link } from "./lib/link.js";
 import { keys, openThing, press, scroll, write } from "./lib/act.js";
 
 const here = import.meta.dirname;
@@ -19,11 +21,11 @@ const mustAsk = () => app.isPackaged && !built && !process.env.BESIDE_SERVER && 
 if (process.env.BESIDE_DATA) app.setPath("userData", process.env.BESIDE_DATA);
 if (!app.requestSingleInstanceLock()) app.quit();
 
-let card, ring, tray, store, api, words, session, text, last = { view: "rest" }, size = { width: 60, height: 60 };
+let card, ring, tray, store, api, words, session, link, text, last = { view: "rest" }, size = { width: 60, height: 60 };
 /** Pages in the middle of things: first start and settings. Everything else is the small button and a few words next to it. */
-const PAGES = new Set(["testServer", "language", "privacy", "setup", "control", "ready", "settings"]);
+const PAGES = new Set(["testServer", "language", "privacy", "setup", "control", "ready", "settings", "phone"]);
 /** Where the person has to be able to write. */
-const WRITES = new Set(["testServer", "language", "settings", "typed"]);
+const WRITES = new Set(["testServer", "language", "settings", "phone", "typed"]);
 
 const SIZES = { normal: 1, large: 1.2, largest: 1.45 };
 const zoom = () => SIZES[store.get("size", "normal")] ?? 1;
@@ -49,7 +51,9 @@ function placeCard() {
 }
 
 function send(view) {
+  if (view !== last) seq++;
   last = view;
+  if (view.view === "rest") fromPhone = false;
   if (card.isDestroyed()) return;
   // Pressing Beside's buttons must not take the keyboard away from the app it is working in.
   const writes = WRITES.has(view.view);
@@ -57,7 +61,7 @@ function send(view) {
   if (writes) card.focus(); else card.blur();
   card.webContents.send("view", { ...view, ...common() });
 }
-const common = () => ({ words: text, lang: store.get("lang"), size: store.get("size", "normal"), readAloud: store.get("readAloud", true), trusted: store.get("trusted"), left: store.get("left", false) });
+const common = () => ({ words: text, lang: store.get("lang"), size: store.get("size", "normal"), readAloud: store.get("readAloud", true) && !fromPhone, phone: link.phone?.name, trusted: store.get("trusted"), left: store.get("left", false) });
 
 function show(view) {
   drawRing(view.view === "yours" ? view : null);
@@ -103,7 +107,48 @@ function begin() {
   if (mustAsk() || !store.get("agreedToActing")) return;
   if (!PAGES.has(last.view)) startTalking();
 }
-function startTalking() { session.pause(); drawRing(null); send({ view: "listening" }); }
+function startTalking() { fromPhone = false; session.pause(); drawRing(null); send({ view: "listening" }); }
+
+// ---- asked from the phone ---------------------------------------------------------
+/** Counts what has been on show, so that a yes from the phone is a yes to the question that is still being asked. */
+let seq = 0;
+let fromPhone = false, heard = 0;
+const STEPS = new Set(["confirm", "ask", "yours", "answer", "done", "danger"]);
+
+function going() {
+  if (last.view === "working") return { seq, view: "working", say: last.doing ?? null };
+  if (STEPS.has(last.view)) return { seq, view: last.view, say: last.step.say };
+  if (last.view === "error") return { seq, view: "error", code: ["screen", "control"].includes(last.code) ? "computer_setup" : last.code };
+  return { seq, view: "rest" };
+}
+const cannot = (code) => ({ seq, view: "error", code });
+
+/** What the phone asks for, and what it is told: only the words on show, never a picture. */
+async function order({ do: what, text: said, at }) {
+  heard = Date.now();
+  if (what === "look") return going();
+  if (what === "stop") { if (fromPhone) actions.stop(); return going(); }
+  if (mustAsk() || !store.get("agreedToActing")) return cannot("computer_setup");
+  if (powerMonitor.getSystemIdleState(3600) === "locked") return cannot("computer_locked");
+  if (what === "ask" || what === "reply") {
+    // Someone is using Beside here at this moment.
+    if (!fromPhone && ["working", "listening", "typed", "confirm"].includes(last.view)) return cannot("busy");
+    if (typeof said !== "string" || !said.trim()) return going();
+    fromPhone = true; drawRing(null); card.showInactive();
+    session[what](said.trim().slice(0, 1000));
+  } else if (fromPhone && what === "retry") session.retry();
+  else if (fromPhone && at === seq && ["yes", "no", "did"].includes(what)) session[what]();
+  return going();
+}
+
+/** The stop button is on the phone. If the phone is gone, so is the job. And the screen must not go dark in the middle. */
+let awake = null;
+setInterval(() => {
+  const busy = fromPhone && last.view === "working";
+  if (busy && Date.now() - heard > 30_000) actions.stop();
+  if (busy && awake === null) awake = powerSaveBlocker.start("prevent-display-sleep");
+  if (!busy && awake !== null) { powerSaveBlocker.stop(awake); awake = null; }
+}, 3000).unref();
 
 // ---- seeing -------------------------------------------------------------------
 
@@ -235,7 +280,14 @@ const actions = {
   controlSettings: () => systemPreferences.isTrustedAccessibilityClient(true),
   controlDone: () => send({ view: "ready" }),
   screenSettings: async () => { await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 } }).catch(() => {}); return shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"); },
-  settings: () => { drawRing(null); send({ view: "settings" }); },
+  settings: () => { link.close(); drawRing(null); send({ view: "settings" }); },
+  /** Waits for a phone, and shows how far that is. */
+  phone: () => {
+    send({ view: "phone", state: "waiting" });
+    return link.open((state) => { if (last.view === "phone") send({ view: "phone", state }); }).catch(() => send({ view: "error", code: "busy" }));
+  },
+  phoneCode: (code) => link.typed(String(code)),
+  phoneForget: async () => { await link.forget(); send({ view: "settings" }); },
   save: ({ size, readAloud, trusted }) => {
     if (size in SIZES) store.set("size", size);
     if (typeof readAloud === "boolean") store.set("readAloud", readAloud);
@@ -246,9 +298,9 @@ const actions = {
   yes: () => session.yes(),
   no: () => session.no(),
   retry: () => session.retry(),
-  stop: () => { drawRing(null); session.stop(); },
+  stop: () => { link.close(); drawRing(null); session.stop(); },
   talk: startTalking,
-  write: (note) => { session.pause(); drawRing(null); send({ view: "typed", note }); },
+  write: (note) => { fromPhone = false; session.pause(); drawRing(null); send({ view: "typed", note }); },
   callTrusted: () => { const t = store.get("trusted"); if (t?.phone) return shell.openExternal(`tel:${t.phone}`); },
   microphone: async () => (MAC ? systemPreferences.askForMediaAccess("microphone") : true),
   /** What was said becomes words, and the words become a request. */
@@ -275,6 +327,9 @@ app.whenReady().then(async () => {
   const bundledWords = app.isPackaged ? join(process.resourcesPath, "strings") : join(here, "../../shared/strings");
   words = new Words({ dir: bundledWords, cacheDir, api });
   session = new Session({ look, think, act, show, watch });
+
+  link = new Link({ store, order, name: () => hostname().replace(/\.(local|lan|home)$/i, "").replace(/-/g, " ").slice(0, 40) });
+  link.refresh().catch(() => {});
 
   // Start in the computer's own language when we have it here, without waiting on the internet.
   const first = [store.get("lang"), ...app.getPreferredSystemLanguages(), "en"].find((l) => { try { return l && words.local(l); } catch { return false; } });

@@ -3,16 +3,17 @@ package app.beside.helper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 sealed interface Showing {
     data object Idle : Showing
-    /** Busy with this, or with looking when there are no words yet. */
-    data class Working(val doing: String?) : Showing
+    /** Busy with this, or with looking when there are no words yet. [far]: on the computer, here and below. */
+    data class Working(val doing: String?, val far: Boolean = false) : Showing
     /** Something for the person: an answer, a question, a warning, the end, or a step only they can do. */
-    data class Shown(val step: Step, val look: Look?) : Showing
+    data class Shown(val step: Step, val look: Look?, val far: Boolean = false) : Showing
     /** Nothing happens until they say yes. */
-    data class Confirm(val step: Step) : Showing
+    data class Confirm(val step: Step, val far: Boolean = false) : Showing
     data class Error(val code: String) : Showing
 }
 
@@ -26,6 +27,9 @@ class Session(
     /** Returns when the person has done something themselves and the screen has settled. */
     private val watch: suspend () -> Unit,
     private val show: (Showing) -> Unit,
+    /** Is there a computer to pass a job to? */
+    private val linked: () -> Boolean = { false },
+    private val computer: suspend (Order) -> Far = { throw Trouble("computer_unknown") },
 ) {
     private var job: Job? = null
     private var task: String? = null
@@ -35,6 +39,9 @@ class Session(
     private var alone = 0
     private var doing: String? = null
     private var asking = false
+    /** The job is on the computer: what is still to be said to it, and the number of what it showed last. */
+    private var order: Order? = null
+    private var seq = 0
     var step: Step? = null
         private set
 
@@ -42,23 +49,30 @@ class Session(
 
     fun reply(said: String) {
         if (task == null) return ask(said)
+        if (order != null) return far(Order("reply", said))
         record("they said: $said"); next(said)
     }
 
     fun yes() {
+        if (order != null) return far(Order("yes", at = seq))
         val s = step ?: return
         if (!asking) return
         asking = false; alone = 0
         run { carryOut(s, "they said yes, ") ; follow(null) }
     }
-    fun no() { if (asking) { record("they said no, so it was not done"); next("No, don't do that.") } }
-    fun did() { record("they say they did it"); next() }
-    fun retry() = next(lastSaid)
+    fun no() { if (order != null) far(Order("no", at = seq)) else if (asking) { record("they said no, so it was not done"); next("No, don't do that.") } }
+    fun did() { if (order != null) return far(Order("did", at = seq)); record("they say they did it"); next() }
+    fun retry() { order?.let { far(it) } ?: next(lastSaid) }
     /** The person has started to speak or write: don't move on under their hands. */
     fun pause() { job?.cancel(); job = null }
-    fun stop() { clear(); show(Showing.Idle) }
+    fun stop() {
+        val there = order != null
+        clear(); show(Showing.Idle)
+        // Not part of the job, so nothing calls it off. If it can't be reached, the computer stops by itself.
+        if (there) scope.launch { try { computer(Order("stop")) } catch (_: Trouble) {} }
+    }
 
-    private fun clear() { pause(); task = null; history.clear(); step = null; seen = null; lastSaid = null; doing = null; alone = 0; asking = false }
+    private fun clear() { pause(); task = null; history.clear(); step = null; seen = null; lastSaid = null; doing = null; alone = 0; asking = false; order = null }
 
     private fun record(result: String) {
         step?.let { history += Past(it.say, result, it.note) }
@@ -76,7 +90,7 @@ class Session(
             try {
                 show(Showing.Working(doing))
                 seen = look()
-                s = think(Question(what, said, history.toList(), seen))
+                s = think(Question(what, said, history.toList(), seen, linked()))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -91,6 +105,7 @@ class Session(
                     if (++alone > MOST) return show(Showing.Error("stuck"))
                     carryOut(s, "")
                 }
+                s.kind == "computer" -> return onComputer(Order("ask", s.typeText ?: what))
                 s.kind == "yours" && seen != null -> {
                     show(Showing.Shown(s, seen))
                     if (++alone > MOST) return
@@ -99,6 +114,32 @@ class Session(
                 }
                 else -> return show(Showing.Shown(s, seen))
             }
+        }
+    }
+
+    private fun far(o: Order) { order = o; run { onComputer(o) } }
+
+    /** Gives the order, and then shows here what is going on there, until it is over. */
+    private suspend fun onComputer(first: Order) {
+        order = first
+        show(Showing.Working(null, true))
+        var shown = -1
+        while (true) {
+            val f = try { computer(order!!) } catch (e: Trouble) { return show(Showing.Error(e.code)) }
+            order = Order("look"); seq = f.seq
+            if (f.seq != shown) {
+                shown = f.seq
+                val s = Step(f.view, f.say.orEmpty(), null, null, false, null)
+                when (f.view) {
+                    "working" -> show(Showing.Working(f.say, true))
+                    "confirm" -> show(Showing.Confirm(s, true))
+                    "error" -> { order = Order("retry"); return show(Showing.Error(f.code ?: "busy")) }
+                    "rest" -> { clear(); return show(Showing.Idle) }
+                    else -> show(Showing.Shown(s, null, true))
+                }
+                if (f.view in OVER) return
+            }
+            delay(700)
         }
     }
 
@@ -125,6 +166,8 @@ class Session(
     private companion object {
         val ACTIONS = setOf("open", "tap", "hold", "type", "scroll", "back", "home", "wait")
         val TOUCHES = setOf("tap", "hold", "type")
+        /** Nothing more comes after these. */
+        val OVER = setOf("done", "answer", "danger")
         const val MOST = 40
     }
 }

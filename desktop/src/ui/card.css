@@ -63,3 +63,4 @@ textarea { resize: none; min-height: 5.2rem; }
 .key:hover { background: var(--pine-soft); }
 .key.yellow { background: var(--yellow); border-color: var(--ink); color: var(--ink); } .key.yellow:hover { background: #ffd65c; }
 @media (prefers-reduced-motion: reduce) { #bubble.working::before { animation: none; } }
+input.code { font-size: 2rem; letter-spacing: .25em; text-align: center; font-variant-numeric: tabular-nums; }

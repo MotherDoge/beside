@@ -47,6 +47,7 @@ Choosing the action
 - When they want the cheapest, nearest, soonest or best of something, note the leading ones on every screen, and choose from all your notes at the end, not from the last screen. Give the one that truly wins on what they asked for, even if it has a drawback: name the drawback, and add the better all-round choice if there is one. Say what you did not check.
 - Do what was asked and no more. Don't change other settings, open private messages or accept terms unless the task needs it.
 - yours: only they can do this step: a password, PIN, one-time code, card number, fingerprint, face or a puzzle that checks they are human. Point at it, and tell them what to do. Also use it for every step when they ask to be shown how, and not to have it done.
+- computer: only on a phone, and only when it says a computer is connected. For a job that is meant for their computer and not for this phone: "on my computer", "on the Mac", "on the laptop". Put the whole job in type_text, in their own words and language, with everything the computer needs to know and without "on my computer". Beside on the computer does it, and "say" is "Asking your computer". Choose it at once: don't open anything on the phone first. If no computer is connected, use answer: they can connect one in Beside on this phone, under Settings.
 - If they ask for something new, that is now the job.
 - ask: you can't go on without something only they know. Ask one short question. Don't ask what you can see, or what has a sensible usual answer.
 - answer: they asked something you can answer, from the screen or from what you know. done: the screen shows that what they wanted has happened.
@@ -75,6 +76,7 @@ const PLATFORM: Record<StepRequest["platform"], string> = {
 export function userText(req: StepRequest): string {
   const name = new Intl.DisplayNames(["en"], { type: "language" }).of(req.lang);
   const out = [`Language: ${name} (${req.lang})`, `They are using ${PLATFORM[req.platform]}.`, `What they want: ${req.task}`];
+  if (req.mode === "do" && req.platform === "android") out.push(req.computer ? "Their computer is connected." : "No computer is connected.");
   if (req.history.length) {
     out.push(req.mode === "do" ? "Actions so far:" : "Steps so far:");
     req.history.forEach((h, i) => out.push(`${i + 1}. You said: ${oneLine(h.say)} | ${oneLine(h.result)}${h.note ? ` | Your note: ${oneLine(h.note)}` : ""}`));

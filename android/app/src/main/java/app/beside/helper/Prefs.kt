@@ -2,6 +2,7 @@ package app.beside.helper
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONObject
 
 class Prefs(context: Context) {
     private val p = context.getSharedPreferences("beside", Context.MODE_PRIVATE)
@@ -19,6 +20,8 @@ class Prefs(context: Context) {
     var micAsked: Boolean get() = p.getBoolean("micAsked", false) ; set(v) = p.edit { putBoolean("micAsked", v) }
     var size: Float get() = p.getFloat("size", 1f) ; set(v) = p.edit { putFloat("size", v) }
     var readAloud: Boolean get() = p.getBoolean("readAloud", true) ; set(v) = p.edit { putBoolean("readAloud", v) }
+    /** The connected computer: its name, where it was last, and the keys. It never leaves this phone. */
+    var computer: JSONObject? get() = p.getString("computer", null)?.let(::JSONObject) ; set(v) = p.edit { putString("computer", v?.toString()) }
     var trustedName: String get() = p.getString("trustedName", "")!! ; set(v) = p.edit { putString("trustedName", v) }
     var trustedPhone: String get() = p.getString("trustedPhone", "")!! ; set(v) = p.edit { putString("trustedPhone", v) }
 }

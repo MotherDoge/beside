@@ -38,29 +38,32 @@ class Panel(context: Context, private val kit: Kit, private val prefs: Prefs, pr
 
     init { clipToOutline = true; addView(scroll, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
 
-    fun working(doing: String?) {
-        val v = kit.line(doing ?: t["thinking"], R.color.paper).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+    /** So that nobody looks for it on the phone. */
+    private fun where(far: Boolean) = if (far) kit.line(t["on_computer"], R.color.pine, true) else null
+
+    fun working(doing: String?, far: Boolean = false) {
+        val v = kit.line(if (far) listOfNotNull(t["on_computer"], doing).joinToString("\n") else doing ?: t["thinking"], R.color.paper).apply { maxLines = if (far) 3 else 2; ellipsize = TextUtils.TruncateAt.END }
         fill(R.color.pine, R.color.pine, v, high = 11)
         untouchable = true
     }
 
     fun listening() = fill(R.color.paper, R.color.pine, kit.line(t["listening"], heavy = true), keys(kit.key(t["type_instead"], press = on::write)))
 
-    fun confirm(s: Step) = fill(R.color.paper, R.color.ink, kit.line(s.say, heavy = true),
+    fun confirm(s: Step, far: Boolean = false) = fill(R.color.paper, R.color.ink, where(far), kit.line(s.say, heavy = true),
         keys(kit.key(t["yes"], yellow = true, press = on::yes), kit.key(t["no"], press = on::no)))
 
-    fun shown(s: Step) = when (s.kind) {
-        "danger" -> fill(R.color.paper, R.color.red, kit.line(t["danger_title"], R.color.red, true), kit.line(s.say),
+    fun shown(s: Step, far: Boolean = false) = when (s.kind) {
+        "danger" -> fill(R.color.paper, R.color.red, where(far), kit.line(t["danger_title"], R.color.red, true), kit.line(s.say),
             keys(prefs.trustedPhone.takeIf { it.isNotEmpty() }?.let { kit.key(t.named("call_name", prefs.trustedName), yellow = true, press = on::callTrusted) },
                 kit.key(t["close"], press = on::close)))
-        "ask" -> fill(R.color.paper, R.color.pine, kit.line(s.say), keys(kit.key(t["reply"], yellow = true, press = on::talk), kit.key(t["type_instead"], press = on::write)))
-        "yours" -> fill(R.color.paper, R.color.ink, kit.line(s.say), keys(kit.key(t["next"], press = on::did)))
-        else -> fill(R.color.paper, R.color.pine, kit.line(s.say), keys(kit.key(t["close"], press = on::close)))
+        "ask" -> fill(R.color.paper, R.color.pine, where(far), kit.line(s.say), keys(kit.key(t["reply"], yellow = true, press = on::talk), kit.key(t["type_instead"], press = on::write)))
+        "yours" -> fill(R.color.paper, R.color.ink, where(far), kit.line(s.say), keys(kit.key(t["next"], press = on::did)))
+        else -> fill(R.color.paper, R.color.pine, where(far), kit.line(s.say), keys(kit.key(t["close"], press = on::close)))
     }
 
     fun error(code: String) {
-        val key = "err_" + if (code in setOf("offline", "busy", "limit", "declined", "screen", "no_speech", "stuck")) code else "busy"
-        val again = when (code) { "limit", "declined", "stuck" -> null; "no_speech" -> on::talk; else -> on::retry }
+        val key = "err_" + if (code in setOf("offline", "busy", "limit", "declined", "screen", "no_speech", "stuck", "computer_off", "computer_locked", "computer_setup", "computer_unknown")) code else "busy"
+        val again = when (code) { "limit", "declined", "stuck", "computer_unknown" -> null; "no_speech" -> on::talk; else -> on::retry }
         fill(R.color.paper, R.color.pine, kit.line(t[key]), keys(again?.let { kit.key(t["try_again"], yellow = true, press = it) }, kit.key(t["close"], press = on::close)))
     }
 

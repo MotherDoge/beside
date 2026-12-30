@@ -90,6 +90,12 @@ class Kit(val context: Context, private val prefs: Prefs, val words: Words) {
     }
     fun line(s: String, ink: Int = R.color.ink, heavy: Boolean = false) = TextView(context).apply { text = s; style(17f, heavy, ink) }
 
+    /** Six digits to copy, in two groups. A screen reader says them one by one. */
+    fun number(s: String) = TextView(context).apply {
+        text = s.chunked(3).joinToString(" "); style(44f, true); contentDescription = s.toList().joinToString(" ")
+        textAlignment = View.TEXT_ALIGNMENT_CENTER; textDirection = View.TEXT_DIRECTION_LTR; setPadding(0, dp(8), 0, dp(8))
+    }
+
     /** The one yellow button on a page: the thing to do next. */
     fun touch(s: String, mic: Boolean = false, press: () -> Unit) = act(s, R.color.ink, press).apply {
         style(23f, true)
