@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// Terracotta means "touch this", and is used for nothing else.
+/// Yellow means "touch this", and is used for nothing else.
 extension Color {
-    static let touch = Color(red: 0.820, green: 0.561, blue: 0.467)
-    static let line = Color(red: 0.541, green: 0.290, blue: 0.188)
-    static let soft = Color(red: 0.976, green: 0.898, blue: 0.851)
-    static let ink = Color(red: 0.227, green: 0.180, blue: 0.165)
+    static let touch = Color(red: 1.000, green: 0.800, blue: 0.000)
+    static let line = Color(red: 0.067, green: 0.067, blue: 0.067)
+    static let soft = Color(red: 1.000, green: 0.957, blue: 0.761)
+    static let ink = Color(red: 0.067, green: 0.067, blue: 0.067)
     static let danger = Color(red: 0.659, green: 0.118, blue: 0.082)
-    static let gold = Color(red: 0.949, green: 0.875, blue: 0.655)
+    static let gold = Color(red: 1.000, green: 0.886, blue: 0.478)
 }
 
 struct Writing: ViewModifier {

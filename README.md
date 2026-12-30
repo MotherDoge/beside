@@ -12,7 +12,7 @@ An Android phone can be connected to a Mac or Windows computer on the same Wi-Fi
 
 It asks for a Yes before it sends, buys, books, deletes, installs or allows anything. It leaves passwords and codes to the person. The round button stops it at any time, and it gives up after 40 actions.
 
-One design rule: **terracotta means "touch this"** and is used for nothing else, apart from the line that goes round while Beside works.
+One design rule: **yellow means "touch this"** and is used for nothing else, apart from the line that goes round while Beside works.
 
 ## What is where
 | Folder | |

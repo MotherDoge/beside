@@ -1,12 +1,12 @@
 <resources>
     <string name="app_name" translatable="false">Beside</string>
-    <color name="touch">#D18F77</color>
-    <color name="line">#8A4A30</color>
-    <color name="soft">#F9E5D9</color>
-    <color name="ink">#3A2E2A</color>
-    <color name="paper">#FAF6F0</color>
+    <color name="touch">#FFCC00</color>
+    <color name="line">#111111</color>
+    <color name="soft">#FFF4C2</color>
+    <color name="ink">#111111</color>
+    <color name="paper">#FFFFFF</color>
     <color name="red">#A81E15</color>
-    <color name="gold">#F2DFA7</color>
+    <color name="gold">#FFE27A</color>
     <style name="Beside" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:colorPrimary">@color/line</item>
         <item name="android:colorAccent">@color/line</item>

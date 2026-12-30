@@ -19,7 +19,7 @@ import android.widget.TextView
 import java.util.Locale
 
 /**
- * The few pieces every page is made of. Terracotta means "touch this", here and in
+ * The few pieces every page is made of. Yellow means "touch this", here and in
  * the ring drawn over other apps, and is used for nothing else.
  */
 class Kit(val context: Context, private val prefs: Prefs, val words: Words) {
@@ -112,7 +112,7 @@ class Kit(val context: Context, private val prefs: Prefs, val words: Words) {
     fun box(hint: String, value: String = "", type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, lines: Int = 1) = EditText(context).apply {
         inputType = if (lines > 1) type or InputType.TYPE_TEXT_FLAG_MULTI_LINE else type
         this.hint = hint; setText(value); minLines = lines; maxLines = maxOf(lines, 4)
-        style(21f, false); setHintTextColor(0xFF6E5D53.toInt())
+        style(21f, false); setHintTextColor(0xFF595959.toInt())
         background = shape(R.color.paper, R.color.line, 2, 10); setPadding(dp(14), dp(12), dp(14), dp(12))
         minHeight = dp(56)
     }

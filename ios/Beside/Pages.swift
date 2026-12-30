@@ -17,7 +17,7 @@ struct Root: View {
                 else { HelpPage(settings: { settings = true }) }
             }.padding(20).frame(maxWidth: 620, alignment: .leading).frame(maxWidth: .infinity)
         }
-        .foregroundStyle(Color.ink).background(Color.paper)
+        .foregroundStyle(Color.ink).background(.white)
         .environment(\.layoutDirection, Words.rightToLeft(helper.lang) ? .rightToLeft : .leftToRight)
         .environment(\.locale, Locale(identifier: helper.lang))
         .task { while !Task.isCancelled { helper.checkSharing(); try? await Task.sleep(for: .seconds(1)) } }

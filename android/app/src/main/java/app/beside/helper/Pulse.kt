@@ -56,7 +56,7 @@ class Ring(context: Context) : View(context) {
     private val u = resources.displayMetrics.density
     private fun pen(color: Int, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; this.color = color; strokeWidth = width * u }
     // Dark, bright, dark: visible on a white page, a black one and a photograph.
-    private val dark = pen(Color.parseColor("#3A2E2A"), 13f)
+    private val dark = pen(Color.parseColor("#111111"), 13f)
     private val bright = pen(context.getColor(R.color.touch), 7f)
     private var at = RectF()
     private var grow = 0f
