@@ -19,7 +19,7 @@ import android.widget.TextView
 import java.util.Locale
 
 /**
- * The few pieces every page is made of. Yellow means "touch this", here and in
+ * The few pieces every page is made of. Terracotta means "touch this", here and in
  * the ring drawn over other apps, and is used for nothing else.
  */
 class Kit(val context: Context, private val prefs: Prefs, val words: Words) {
@@ -70,10 +70,10 @@ class Kit(val context: Context, private val prefs: Prefs, val words: Words) {
     fun say(s: String) = TextView(context).apply { text = s; style(22f, false) }
     fun body(s: String) = TextView(context).apply { text = s; style(19f, false) }
     fun write(s: String) = TextView(context).apply {
-        text = s; style(22f, true); background = shape(R.color.pine_soft, R.color.pine_soft, 0, 10); setPadding(dp(14), dp(10), dp(14), dp(10)); setTextIsSelectable(true)
+        text = s; style(22f, true); background = shape(R.color.soft, R.color.soft, 0, 10); setPadding(dp(14), dp(10), dp(14), dp(10)); setTextIsSelectable(true)
     }
 
-    fun act(s: String, ink: Int = R.color.pine, press: () -> Unit) = Button(context).apply {
+    fun act(s: String, ink: Int = R.color.line, press: () -> Unit) = Button(context).apply {
         text = s; style(19f, true, ink); isAllCaps = false; stateListAnimator = null
         background = pressable(shape(R.color.paper, ink, 2, 14))
         minHeight = dp(56); minimumHeight = dp(56); setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -81,10 +81,10 @@ class Kit(val context: Context, private val prefs: Prefs, val words: Words) {
         setOnClickListener { press() }
     }
 
-    /** A button in the small panel. Yellow is the one that goes on. */
-    fun key(s: String, yellow: Boolean = false, press: () -> Unit) = act(s, if (yellow) R.color.ink else R.color.pine, press).apply {
-        style(17f, true, if (yellow) R.color.ink else R.color.pine)
-        background = pressable(shape(if (yellow) R.color.yellow else R.color.paper, if (yellow) R.color.ink else R.color.pine, 2, 24))
+    /** A button in the small panel. The filled one is the one that goes on. */
+    fun key(s: String, main: Boolean = false, press: () -> Unit) = act(s, if (main) R.color.ink else R.color.line, press).apply {
+        style(17f, true, if (main) R.color.ink else R.color.line)
+        background = pressable(shape(if (main) R.color.touch else R.color.paper, if (main) R.color.ink else R.color.line, 2, 24))
         minHeight = dp(48); minimumHeight = minHeight; minWidth = 0; minimumWidth = 0; setPadding(dp(14), dp(6), dp(14), dp(6))
         textAlignment = View.TEXT_ALIGNMENT_CENTER
     }
@@ -96,10 +96,10 @@ class Kit(val context: Context, private val prefs: Prefs, val words: Words) {
         textAlignment = View.TEXT_ALIGNMENT_CENTER; textDirection = View.TEXT_DIRECTION_LTR; setPadding(0, dp(8), 0, dp(8))
     }
 
-    /** The one yellow button on a page: the thing to do next. */
+    /** The one filled button on a page: the thing to do next. */
     fun touch(s: String, mic: Boolean = false, press: () -> Unit) = act(s, R.color.ink, press).apply {
         style(23f, true)
-        background = pressable(shape(R.color.yellow, R.color.ink, 3, 18))
+        background = pressable(shape(R.color.touch, R.color.ink, 3, 18))
         minHeight = dp(if (mic) 116 else 76); minimumHeight = minHeight
         textAlignment = View.TEXT_ALIGNMENT_CENTER
         if (mic) {
@@ -112,8 +112,8 @@ class Kit(val context: Context, private val prefs: Prefs, val words: Words) {
     fun box(hint: String, value: String = "", type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, lines: Int = 1) = EditText(context).apply {
         inputType = if (lines > 1) type or InputType.TYPE_TEXT_FLAG_MULTI_LINE else type
         this.hint = hint; setText(value); minLines = lines; maxLines = maxOf(lines, 4)
-        style(21f, false); setHintTextColor(0xFF55665F.toInt())
-        background = shape(R.color.paper, R.color.pine, 2, 10); setPadding(dp(14), dp(12), dp(14), dp(12))
+        style(21f, false); setHintTextColor(0xFF6E5D53.toInt())
+        background = shape(R.color.paper, R.color.line, 2, 10); setPadding(dp(14), dp(12), dp(14), dp(12))
         minHeight = dp(56)
     }
 }

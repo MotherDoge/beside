@@ -36,7 +36,7 @@ class MainActivity : Activity(), CoroutineScope by MainScope() {
     companion object {
         /** The person has gone to turn the switch on. The helper brings them back when it starts. */
         var waitingForSwitch = false
-        /** One of our own pages with a yellow button is on the screen. */
+        /** One of our own pages with a big button is on the screen. */
         var busy = false
         /** Pages the person went to. Coming back to the app must not take them away. */
         private val INSIDE = setOf("settings", "language", "computer")

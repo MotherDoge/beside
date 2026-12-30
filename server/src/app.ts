@@ -2,12 +2,16 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import { readFileSync } from "node:fs";
 import { BadRequest, checkLang, checkRequest, checkSound, checkStep, schemaFor } from "./protocol.ts";
 import { systemFor, userText } from "./prompt.ts";
+import { checkAhead, Plans, settle, type Quick } from "./quick.ts";
 import { Busy, Declined, type Ears, type Model } from "./model.ts";
 import { DailyLimit, Devices } from "./limits.ts";
 import { StringStore } from "./strings.ts";
 
 export interface Config {
-  model: Model; ears?: Ears; secret: string; cacheDir: string;
+  model: Model; ears?: Ears;
+  /** Does the easy steps that the model has planned. */
+  quick?: Quick;
+  secret: string; cacheDir: string;
   stepsPerDevice?: number; stepsPerDay?: number; heardPerDay?: number; devicesPerAddress?: number; languagesPerDay?: number;
   trustProxy?: boolean;
   /** A header that only the host in front of us can set, such as cf-connecting-ip. */
@@ -18,6 +22,8 @@ export interface Config {
   viaOpenRouter?: boolean;
 }
 
+/** Actions after which the app goes on by itself. */
+const ACTS = new Set(["open", "tap", "double", "hold", "type", "keys", "scroll", "back", "home", "wait"]);
 const MAX_BODY = 4 * 1024 * 1024;
 const PRIVACY = new URL("../../store/privacy.html", import.meta.url);
 
@@ -32,6 +38,7 @@ export function makeServer(c: Config): Server {
   const heard = new DailyLimit(c.heardPerDay ?? 2000);
   const newDevices = new DailyLimit(c.devicesPerAddress ?? 20);
   const languages = new DailyLimit(c.languagesPerDay ?? 60);
+  const plans = new Plans();
   const strings = new StringStore(c.model, c.cacheDir);
   const owner = (c.owner?.trim() || "This is a test server. It is not for the public yet.")
     .replace(/[&<>"]/g, (x) => `&#${x.charCodeAt(0)};`);
@@ -61,8 +68,17 @@ export function makeServer(c: Config): Server {
       const step = checkRequest(await readJson(req));
       if (!perDevice.take(device)) throw new Refuse(429, "limit");
       if (!total.take("all")) throw new Refuse(503, "busy");
-      const raw = await c.model({ system: systemFor(step), text: userText(step), schema: schemaFor(step), ...(step.screen?.image && { image: step.screen.image }) });
-      return checkStep(raw, step);
+      const [now, ...later] = plans.take(device, step);
+      if (c.quick && now) {
+        const done = await c.quick(step.screen!, step.task, now).then((look) => settle(now, look, step), () => null);
+        console.log(done ? "quick" : "quick: not sure");
+        if (done) { plans.put(device, step, later); return done; }
+      }
+      const ahead = !!c.quick && step.mode === "do";
+      const raw: any = await c.model({ system: systemFor(step, ahead), text: userText(step), schema: schemaFor(step, ahead), ...(step.screen?.image && { image: step.screen.image }) });
+      const answer = checkStep(raw, step);
+      if (ahead) plans.put(device, step, ACTS.has(answer.kind) ? checkAhead(raw.ahead, answer) : []);
+      return answer;
     }
     if (at === "POST /v1/hear") {
       if (!device) throw new Refuse(401, "device");

@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// Yellow means "touch this", and is used for nothing else.
+/// Terracotta means "touch this", and is used for nothing else.
 extension Color {
-    static let yellowTouch = Color(red: 1, green: 0.788, blue: 0.161)
-    static let pine = Color(red: 0.055, green: 0.231, blue: 0.204)
-    static let pineSoft = Color(red: 0.902, green: 0.937, blue: 0.925)
-    static let ink = Color(red: 0.063, green: 0.125, blue: 0.110)
+    static let touch = Color(red: 0.820, green: 0.561, blue: 0.467)
+    static let line = Color(red: 0.541, green: 0.290, blue: 0.188)
+    static let soft = Color(red: 0.976, green: 0.898, blue: 0.851)
+    static let ink = Color(red: 0.227, green: 0.180, blue: 0.165)
     static let danger = Color(red: 0.659, green: 0.118, blue: 0.082)
-    static let amberSoft = Color(red: 1, green: 0.941, blue: 0.761)
+    static let gold = Color(red: 0.949, green: 0.875, blue: 0.655)
 }
 
 struct Writing: ViewModifier {
@@ -25,7 +25,7 @@ extension View {
 }
 
 struct Act: View {
-    let label: String; var ink = Color.pine; let press: () -> Void
+    let label: String; var ink = Color.line; let press: () -> Void
     var body: some View {
         Button(action: press) {
             Text(label).writing(19, heavy: true).foregroundStyle(ink).multilineTextAlignment(.center)
@@ -49,7 +49,7 @@ struct TouchLook: View {
             if let symbol { Image(systemName: symbol).font(.system(size: 38, weight: .bold)).accessibilityHidden(true) }
             Text(label).writing(23, heavy: true).multilineTextAlignment(.center)
         }.foregroundStyle(Color.ink).padding(12).frame(maxWidth: .infinity, minHeight: symbol == nil ? 76 : 124)
-            .background(Color.yellowTouch, in: .rect(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.ink, lineWidth: 3))
+            .background(Color.touch, in: .rect(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.ink, lineWidth: 3))
     }
 }
 
@@ -59,7 +59,7 @@ struct Pulse: View {
     @State private var small = false
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
-        Circle().strokeBorder(Color.pine, lineWidth: 11).frame(width: 110, height: 110)
+        Circle().strokeBorder(Color.line, lineWidth: 11).frame(width: 110, height: 110)
             .scaleEffect(level.map { 0.72 + CGFloat($0) * 0.28 } ?? (small ? 0.8 : 1))
             .animation(level == nil ? .easeInOut(duration: 1.2).repeatForever() : .linear(duration: 0.12), value: level == nil ? AnyHashable(small) : AnyHashable(level))
             .onAppear { if level == nil && !still { small = true } }

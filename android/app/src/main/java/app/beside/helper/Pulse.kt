@@ -18,11 +18,11 @@ class Bubble(context: Context) : View(context) {
     enum class Mode { IDLE, LISTENING, WORKING }
     private val u = resources.displayMetrics.density
     private fun pen(c: Int, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = width * u; color = context.getColor(c); strokeCap = Paint.Cap.ROUND }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.yellow) }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.touch) }
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.ink) }
     private val edge = pen(R.color.ink, 2.5f)
     private val track = pen(R.color.ink, 6f)
-    private val line = pen(R.color.yellow, 4f)
+    private val line = pen(R.color.touch, 4f)
     private val halo = Paint(fill).apply { alpha = 110 }
     private val mic: Drawable = context.getDrawable(R.drawable.mic)!!
     var mode = Mode.IDLE
@@ -51,13 +51,13 @@ class Bubble(context: Context) : View(context) {
     }
 }
 
-/** The yellow ring, drawn over the other app. Touches go straight through it. */
+/** The ring, drawn over the other app. Touches go straight through it. */
 class Ring(context: Context) : View(context) {
     private val u = resources.displayMetrics.density
     private fun pen(color: Int, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; this.color = color; strokeWidth = width * u }
-    // Dark, yellow, dark: visible on a white page, a black one and a photograph.
-    private val dark = pen(Color.parseColor("#10201C"), 13f)
-    private val yellow = pen(context.getColor(R.color.yellow), 7f)
+    // Dark, bright, dark: visible on a white page, a black one and a photograph.
+    private val dark = pen(Color.parseColor("#3A2E2A"), 13f)
+    private val bright = pen(context.getColor(R.color.touch), 7f)
     private var at = RectF()
     private var grow = 0f
     private var anim: ValueAnimator? = null
@@ -80,7 +80,7 @@ class Ring(context: Context) : View(context) {
         val here = IntArray(2).also(::getLocationOnScreen)
         val r = RectF(at).apply { offset(-here[0].toFloat(), -here[1].toFloat()); inset(-grow, -grow); intersect(edge, edge, width - edge, height - edge) }
         c.drawRoundRect(r, 20 * u, 20 * u, dark)
-        c.drawRoundRect(r, 20 * u, 20 * u, yellow)
+        c.drawRoundRect(r, 20 * u, 20 * u, bright)
     }
 
     override fun onDetachedFromWindow() { anim?.cancel(); super.onDetachedFromWindow() }

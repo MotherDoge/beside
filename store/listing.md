@@ -4,7 +4,7 @@
 **Short (80):** Say what you want. Beside does it on your phone, and asks before it sends.
 
 **Full:**
-Stuck on your phone? Press the small yellow button and say what you want, in your own language. Beside does it for you.
+Stuck on your phone? Press the small round button and say what you want, in your own language. Beside does it for you.
 
 It looks at your screen, then presses, types and scrolls until the job is done. The rest of the time it is only a small button at the edge.
 

@@ -1,6 +1,8 @@
 // What the apps send and what they get back. One request is one step of help.
 // Nothing here is trusted: every field from an app or from the model is checked.
 
+import { AHEAD_SCHEMA } from "./quick.ts";
+
 export type Platform = "android" | "ios" | "mac" | "windows";
 
 /** do: Beside presses and types. show: it points, and the person does it. An iPhone only allows show. */
@@ -85,9 +87,9 @@ export const STEP_SCHEMA = {
   },
 } as const;
 
-const doSchema = (all: readonly Kind[]) => ({
+const doSchema = (all: readonly Kind[], ahead: boolean) => ({
   ...STEP_SCHEMA,
-  required: ["note", ...STEP_SCHEMA.required, "direction", "submit", ...(all === COMPUTER_KINDS ? ["keys"] : [])],
+  required: ["note", ...STEP_SCHEMA.required, "direction", "submit", ...(all === COMPUTER_KINDS ? ["keys"] : []), ...(ahead ? ["ahead"] : [])],
   properties: {
     // First, so that the screen is read before the next action is chosen.
     note: { type: ["string", "null"], description: "Facts on this screen that the job will need later, or null." },
@@ -97,11 +99,14 @@ const doSchema = (all: readonly Kind[]) => ({
     direction: { type: ["string", "null"], enum: [...DIRECTIONS, null], description: "For scroll: where the hidden part is. Usually down." },
     submit: { type: "boolean", description: "For type: press Enter or Search afterwards." },
     ...(all === COMPUTER_KINDS && { keys: { type: ["string", "null"], description: "For keys: a shortcut such as cmd+l, ctrl+shift+t, escape." } }),
+    ...(ahead && { ahead: AHEAD_SCHEMA }),
   },
 });
-const PHONE_SCHEMA = doSchema(PHONE_KINDS), LINKED_SCHEMA = doSchema(LINKED_KINDS), COMPUTER_SCHEMA = doSchema(COMPUTER_KINDS);
-export const schemaFor = (r: StepRequest): object =>
-  r.mode === "show" ? STEP_SCHEMA : r.platform !== "android" ? COMPUTER_SCHEMA : r.computer ? LINKED_SCHEMA : PHONE_SCHEMA;
+const schemas = (ahead: boolean) => ({ phone: doSchema(PHONE_KINDS, ahead), linked: doSchema(LINKED_KINDS, ahead), computer: doSchema(COMPUTER_KINDS, ahead) });
+const ALONE = schemas(false), AHEAD = schemas(true);
+/** ahead: there is a quick model that can do what is planned, so ask for a plan. */
+export const schemaFor = (r: StepRequest, ahead = false): object =>
+  r.mode === "show" ? STEP_SCHEMA : (ahead ? AHEAD : ALONE)[r.platform !== "android" ? "computer" : r.computer ? "linked" : "phone"];
 
 export class BadRequest extends Error {}
 

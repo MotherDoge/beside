@@ -49,7 +49,7 @@ function button() {
   b.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); (PRESS[v.view] ?? talk)(); } };
   return b;
 }
-const key = (label, onclick, yellow) => h("button", { type: "button", className: yellow ? "key yellow" : "key", onclick }, label);
+const key = (label, onclick, main) => h("button", { type: "button", className: main ? "key main" : "key", onclick }, label);
 /** The words, the buttons under them, and the small button at the edge. */
 const beside = (kind, words, ...keys) => [h("div", { className: "beside" },
   h("div", { className: `panel ${kind}` }, ...[words].flat(), keys.some(Boolean) && h("div", { className: "keys" }, ...keys)), button())];

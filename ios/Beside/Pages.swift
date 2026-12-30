@@ -17,7 +17,7 @@ struct Root: View {
                 else { HelpPage(settings: { settings = true }) }
             }.padding(20).frame(maxWidth: 620, alignment: .leading).frame(maxWidth: .infinity)
         }
-        .foregroundStyle(Color.ink).background(.white)
+        .foregroundStyle(Color.ink).background(Color.paper)
         .environment(\.layoutDirection, Words.rightToLeft(helper.lang) ? .rightToLeft : .leftToRight)
         .environment(\.locale, Locale(identifier: helper.lang))
         .task { while !Task.isCancelled { helper.checkSharing(); try? await Task.sleep(for: .seconds(1)) } }
@@ -36,7 +36,7 @@ struct LanguagePage: View {
         Text(helper.words["language"]).writing(25, heavy: true).accessibilityAddTraits(.isHeader)
         if let mine = all.first(where: { $0.code == now }) { Touch(label: mine.own) { pick(helper.lang) } }
         if let note { Text(note).writing(19) }
-        TextField(helper.words["find_language"], text: $find).writing(21).padding(14).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.pine, lineWidth: 2))
+        TextField(helper.words["find_language"], text: $find).writing(21).padding(14).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.line, lineWidth: 2))
         LazyVStack(spacing: 8) {
             ForEach(all.filter { $0.code != now && (find.isEmpty || $0.own.localizedCaseInsensitiveContains(find) || $0.name.localizedCaseInsensitiveContains(find)) }) { l in
                 Act(label: l.own == l.name ? l.own : "\(l.own)\n\(l.name)") { pick(l.code) }
@@ -76,7 +76,7 @@ struct HelpPage: View {
         switch helper.page {
         case .home:
             title(t["home_title"])
-            if let p = helper.chosen, let i = UIImage(data: p.jpeg) { Image(uiImage: i).resizable().scaledToFit().frame(maxHeight: 180).border(Color.pine, width: 2).accessibilityHidden(true) }
+            if let p = helper.chosen, let i = UIImage(data: p.jpeg) { Image(uiImage: i).resizable().scaledToFit().frame(maxHeight: 180).border(Color.line, width: 2).accessibilityHidden(true) }
             Touch(label: t["ask_button"], mic: true, press: helper.talk)
             Act(label: t["type_instead"], press: helper.type)
             ForEach(["example_1", "example_2", "example_3"], id: \.self) { k in Act(label: "“\(t[k])”") { helper.send(t[k]) } }
@@ -91,7 +91,7 @@ struct HelpPage: View {
         case .typing(let note):
             if let note { say(note) }
             TextField(t["type_hint"], text: $text, axis: .vertical).lineLimit(2...5).writing(21).focused($writing)
-                .padding(14).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.pine, lineWidth: 2)).onAppear { text = ""; writing = true }
+                .padding(14).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.line, lineWidth: 2)).onAppear { text = ""; writing = true }
             Touch(label: t["send_question"]) { let q = text.trimmingCharacters(in: .whitespacesAndNewlines); if !q.isEmpty { helper.send(q) } }
             Act(label: t["back"], press: helper.back)
         case .unheard:
@@ -131,11 +131,11 @@ struct HelpPage: View {
         default:
             if s.careful {
                 VStack(alignment: .leading, spacing: 4) { title(t["careful_title"]); say(s.say) }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.amberSoft, in: .rect(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.ink, lineWidth: 2))
+                    .background(Color.gold, in: .rect(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.ink, lineWidth: 2))
             } else { say(s.say) }
             if let w = s.type_text {
                 Text(t["write_this"]).writing(19)
-                Text(w).writing(22, heavy: true).textSelection(.enabled).padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Color.pineSoft, in: .rect(cornerRadius: 10))
+                Text(w).writing(22, heavy: true).textSelection(.enabled).padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Color.soft, in: .rect(cornerRadius: 10))
             }
             if let o = s.open, let url = Helper.address(o) {
                 Touch(label: o.what == "dial" ? t.named("call_name", o.value) : t.named("open_name", url.host() ?? o.value)) { helper.open(url) }
@@ -169,13 +169,13 @@ struct Share: View {
                 TouchLook(label: t["share_button"], symbol: "rectangle.on.rectangle").accessibilityHidden(true)
                     .overlay(BroadcastButton(label: t["share_button"]))
                 PhotosPicker(selection: $item, matching: .screenshots) {
-                    Text(t["pick_picture"]).writing(19, heavy: true).foregroundStyle(Color.pine).frame(maxWidth: .infinity, minHeight: 56)
-                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.pine, lineWidth: 2))
+                    Text(t["pick_picture"]).writing(19, heavy: true).foregroundStyle(Color.line).frame(maxWidth: .infinity, minHeight: 56)
+                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.line, lineWidth: 2))
                 }.onChange(of: item) { _, i in
                     Task { if let d = try? await i?.loadTransferable(type: Data.self), let p = Picture(shrinking: d) { helper.chosen = p; helper.talk() }; item = nil }
                 }
             }
-        }.padding(14).background(Color.pineSoft, in: .rect(cornerRadius: 16))
+        }.padding(14).background(Color.soft, in: .rect(cornerRadius: 16))
     }
 }
 
@@ -218,7 +218,7 @@ struct SettingsPage: View {
         ForEach([(1.0, "text_normal"), (1.2, "text_large"), (1.45, "text_largest")], id: \.1) { s, k in
             Act(label: (helper.size == s ? "✓ " : "") + t[k]) { helper.size = s }
         }
-        Toggle(isOn: $helper.readAloud) { Text(t["read_aloud"]).writing(19) }.tint(Color.pine)
+        Toggle(isOn: $helper.readAloud) { Text(t["read_aloud"]).writing(19) }.tint(Color.line)
         Text(t["trusted_title"]).writing(23, heavy: true); Text(t["trusted_body"]).writing(19)
         field(t["trusted_name"], $helper.trustedName).textContentType(.name)
         field(t["trusted_phone"], $helper.trustedPhone).keyboardType(.phonePad)
@@ -227,7 +227,7 @@ struct SettingsPage: View {
     private func field(_ name: String, _ value: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(name).writing(19)
-            TextField("", text: value).writing(21).padding(14).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.pine, lineWidth: 2)).accessibilityLabel(name)
+            TextField("", text: value).writing(21).padding(14).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.line, lineWidth: 2)).accessibilityLabel(name)
         }
     }
 }

@@ -95,7 +95,7 @@ class HelperService : AccessibilityService(), PanelActions {
     override fun onInterrupt() = speaker.hush()
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); if (up) place() }
 
-    /** Until the person has agreed there is nothing to press, and during setup the page has its own yellow button. */
+    /** Until the person has agreed there is nothing to press, and during setup the page has its own big button. */
     private fun bubbleNow() = if (prefs.agreed && !MainActivity.busy) View.VISIBLE else View.GONE
 
     /** Language, size or consent changed in the app. */
