@@ -31,8 +31,8 @@ data class Order(val what: String, val text: String? = null, val at: Int? = null
     fun json(): JSONObject = JSONObject().put("do", what).putOpt("text", text).putOpt("at", at)
 }
 
-/** What Beside on the computer is showing there. */
-data class Far(val seq: Int, val view: String, val say: String?, val code: String?)
+/** What Beside on the computer is showing there. [refused]: it did not take the order. */
+data class Far(val seq: Int, val view: String, val say: String?, val code: String?, val refused: Boolean = false)
 
 /** The computer this phone is connected to, on the same Wi-Fi. */
 class Computer(context: Context, private val prefs: Prefs) {
@@ -53,7 +53,7 @@ class Computer(context: Context, private val prefs: Prefs) {
             // Only a look is asked again at the same place: a job must not start twice.
             ?: find(false)?.takeIf { it != known || o.what == "look" }?.let { a -> try { ask(a, o)?.also { prefs.computer = prefs.computer?.put("at", a) } } catch (e: java.io.IOException) { null } }
             ?: throw Trouble("computer_off")
-        Far(r.optInt("seq"), r.optString("view"), if (r.isNull("say")) null else r.getString("say"), if (r.isNull("code")) null else r.getString("code"))
+        Far(r.optInt("seq"), r.optString("view"), if (r.isNull("say")) null else r.getString("say"), if (r.isNull("code")) null else r.getString("code"), r.optBoolean("refused"))
     }
 
     private suspend fun ask(at: String, o: Order): JSONObject? {

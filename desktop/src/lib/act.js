@@ -46,6 +46,17 @@ export async function scroll(at, direction, n = input()) {
   n.scrollMouse(x, y);
 }
 
+/** A dark screen or a screen saver counts as locked. Touching the mouse lights it up, and so does this. False if it wants a password. */
+export async function wake(locked, n = input(), platform = process.platform) {
+  if (platform === "darwin") run("caffeinate", ["-u", "-t", "2"]).catch(() => {});
+  const { x, y } = n.getMousePos();
+  n.moveMouse(x + (x > 0 ? -1 : 1), y);
+  await sleep(50);
+  n.moveMouse(x, y);
+  for (let i = 0; i < 12 && locked(); i++) await sleep(250);
+  return !locked();
+}
+
 const WINDOWS_SETTINGS = { wifi: "network-wifi", bluetooth: "bluetooth", display: "easeofaccess-display", sound: "sound", apps: "appsfeatures", accessibility: "easeofaccess" };
 const MAC_SETTINGS = { wifi: "com.apple.wifi-settings-extension", bluetooth: "com.apple.BluetoothSettings", display: "com.apple.Displays-Settings.extension", sound: "com.apple.Sound-Settings.extension", accessibility: "com.apple.Accessibility-Settings.extension" };
 

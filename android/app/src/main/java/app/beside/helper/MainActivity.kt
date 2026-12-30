@@ -194,13 +194,13 @@ class MainActivity : Activity(), CoroutineScope by MainScope() {
     }
 
     private fun find() {
-        val back = kit.act(t["back"]) { computer() }
-        page("computer", kit.title(t["computer_title"]), kit.body(t["computer_looking"]), back)
+        fun back() = kit.act(t["back"]) { computer() }
+        page("computer", kit.title(t["computer_title"]), kit.body(t["computer_looking"]), back())
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         finding = launch {
             try {
                 app.computer.connect { code -> runOnUiThread {
-                    if (finding?.isActive == true) page("computer", kit.title(t["computer_title"]), kit.body(t["computer_code"]), kit.number(code), back)
+                    if (finding?.isActive == true) page("computer", kit.title(t["computer_title"]), kit.body(t["computer_code"]), kit.number(code), back())
                 } }
                 computer()
             } catch (e: Trouble) { computer(e.code) }

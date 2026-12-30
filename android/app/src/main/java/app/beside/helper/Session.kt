@@ -41,6 +41,8 @@ class Session(
     private var asking = false
     /** The job is on the computer: what is still to be said to it, and the number of what it showed last. */
     private var order: Order? = null
+    /** The job the computer was given, in case it has forgotten it. */
+    private var given: Order? = null
     private var seq = 0
     var step: Step? = null
         private set
@@ -72,7 +74,7 @@ class Session(
         if (there) scope.launch { try { computer(Order("stop")) } catch (_: Trouble) {} }
     }
 
-    private fun clear() { pause(); task = null; history.clear(); step = null; seen = null; lastSaid = null; doing = null; alone = 0; asking = false; order = null }
+    private fun clear() { pause(); task = null; history.clear(); step = null; seen = null; lastSaid = null; doing = null; alone = 0; asking = false; order = null; given = null }
 
     private fun record(result: String) {
         step?.let { history += Past(it.say, result, it.note) }
@@ -122,11 +124,17 @@ class Session(
     /** Gives the order, and then shows here what is going on there, until it is over. */
     private suspend fun onComputer(first: Order) {
         order = first
+        if (first.what == "ask") given = first
         show(Showing.Working(null, true))
         var shown = -1
         while (true) {
             val f = try { computer(order!!) } catch (e: Trouble) { return show(Showing.Error(e.code)) }
-            order = Order("look"); seq = f.seq
+            val sent = order!!
+            seq = f.seq
+            if (f.refused) return show(Showing.Error(f.code ?: "busy"))
+            // Beside was closed and opened again there.
+            if (f.view == "rest" && sent.what == "retry" && given != null) { order = given; continue }
+            order = Order("look")
             if (f.seq != shown) {
                 shown = f.seq
                 val s = Step(f.view, f.say.orEmpty(), null, null, false, null)

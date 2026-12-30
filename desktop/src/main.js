@@ -9,7 +9,7 @@ import { Words, languages } from "./lib/words.js";
 import { wav } from "./lib/sound.js";
 import { changed, cover, overlaps, settledChange } from "./lib/picture.js";
 import { Link } from "./lib/link.js";
-import { keys, openThing, press, scroll, write } from "./lib/act.js";
+import { keys, openThing, press, scroll, wake, write } from "./lib/act.js";
 
 const here = import.meta.dirname;
 const MAC = process.platform === "darwin", WIN = process.platform === "win32";
@@ -121,7 +121,7 @@ function going() {
   if (last.view === "error") return { seq, view: "error", code: ["screen", "control"].includes(last.code) ? "computer_setup" : last.code };
   return { seq, view: "rest" };
 }
-const cannot = (code) => ({ seq, view: "error", code });
+const cannot = (code) => ({ seq, view: "error", code, refused: true });
 
 /** What the phone asks for, and what it is told: only the words on show, never a picture. */
 async function order({ do: what, text: said, at }) {
@@ -129,7 +129,8 @@ async function order({ do: what, text: said, at }) {
   if (what === "look") return going();
   if (what === "stop") { if (fromPhone) actions.stop(); return going(); }
   if (mustAsk() || !store.get("agreedToActing")) return cannot("computer_setup");
-  if (powerMonitor.getSystemIdleState(3600) === "locked") return cannot("computer_locked");
+  const locked = () => powerMonitor.getSystemIdleState(3600) === "locked";
+  if ((locked() || powerMonitor.getSystemIdleTime() > 60) && !(await wake(locked))) return cannot("computer_locked");
   if (what === "ask" || what === "reply") {
     // Someone is using Beside here at this moment.
     if (!fromPhone && ["working", "listening", "typed", "confirm"].includes(last.view)) return cannot("busy");

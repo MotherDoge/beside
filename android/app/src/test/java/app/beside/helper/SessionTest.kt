@@ -158,4 +158,18 @@ class SessionTest {
         on = true; s.retry()
         assertEquals(List(2) { Order("ask", "show my photos") }, orders)
     }
+
+    @Test fun `trying again after the computer refused, or forgot, gives it the job once more`() = runTest {
+        val orders = mutableListOf<Order>(); val shown = mutableListOf<Showing>()
+        val there = ArrayDeque(listOf(Far(1, "error", null, "computer_locked", true), Far(2, "error", null, "offline"), Far(1, "rest", null, null), Far(2, "done", "There they are", null)))
+        val s = Session(CoroutineScope(UnconfinedTestDispatcher(testScheduler)), look = { look }, think = { step("computer").copy(typeText = "show my photos") },
+            act = { _, _ -> "" }, watch = {}, show = { shown += it }, linked = { true }, computer = { o -> orders += o; there.removeFirst() })
+        s.ask("x")
+        assertEquals(Showing.Error("computer_locked"), shown.last())
+        s.retry()
+        assertEquals(Showing.Error("offline"), shown.last())
+        s.retry()
+        assertEquals("There they are", (shown.last() as Showing.Shown).step.say)
+        assertEquals(listOf("ask", "ask", "retry", "ask"), orders.map { it.what })
+    }
 }

@@ -8,7 +8,7 @@ import { changed, cover, overlaps, settledChange } from "../src/lib/picture.js";
 import { Api } from "../src/lib/api.js";
 import { Store } from "../src/lib/store.js";
 import { fileKey, languages } from "../src/lib/words.js";
-import { keys, openThing, press, scroll, write } from "../src/lib/act.js";
+import { keys, openThing, press, scroll, write, wake } from "../src/lib/act.js";
 import { wav } from "../src/lib/sound.js";
 import { Ear } from "../src/ui/ear.js";
 import { pickVoice } from "../src/ui/voice.js";
@@ -165,4 +165,13 @@ test("opening things only ever opens the safe kind", async () => {
   await openThing({ what: "web", value: "https://a.org/" }, { openExternal });
   await assert.rejects(openThing({ what: "web", value: "file:///etc/passwd" }, { openExternal }));
   assert.deepEqual(opened, ["tel:+440201", "ms-settings:", "https://a.org/"]);
+});
+
+test("a request from the phone lights up a dark screen, and says so when the computer wants a password", async () => {
+  const moves = [], n = { getMousePos: () => ({ x: 40, y: 50 }), moveMouse: (x, y) => moves.push([x, y]) };
+  let dark = true;
+  setTimeout(() => (dark = false), 300);
+  assert.equal(await wake(() => dark, n, "linux"), true);
+  assert.deepEqual(moves, [[39, 50], [40, 50]]);
+  assert.equal(await wake(() => true, n, "linux"), false);
 });
