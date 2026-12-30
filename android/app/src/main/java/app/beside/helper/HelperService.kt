@@ -177,6 +177,8 @@ class HelperService : AccessibilityService(), PanelActions {
         place()
         listen()
         panel.writing?.requestFocus()
+        // The box grows with what is written in it, and its buttons must stay in sight.
+        panel.writing?.addOnLayoutChangeListener { _, _, top, _, bottom, _, was, _, wasBottom -> if (bottom - top != wasBottom - was) panel.post { if (panel.writing != null) place() } }
     }
 
     /** Only the small button. */
