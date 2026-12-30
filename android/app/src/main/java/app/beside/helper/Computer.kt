@@ -50,8 +50,8 @@ class Computer(context: Context, private val prefs: Prefs) {
         val known = c.optString("at")
         // It is usually where it was. If not, the Wi-Fi has given it another address.
         val r = (try { ask(known, o) } catch (e: java.io.IOException) { null })
-            // Only a look is asked again at the same place: a job must not start twice.
-            ?: find(false)?.takeIf { it != known || o.what == "look" }?.let { a -> try { ask(a, o)?.also { prefs.computer = prefs.computer?.put("at", a) } } catch (e: java.io.IOException) { null } }
+            // Only a look or a stop is sent again to the same place: a job must not start twice.
+            ?: find(false)?.takeIf { it != known || o.what == "look" || o.what == "stop" }?.let { a -> try { ask(a, o)?.also { prefs.computer = prefs.computer?.put("at", a) } } catch (e: java.io.IOException) { null } }
             ?: throw Trouble("computer_off")
         Far(r.optInt("seq"), r.optString("view"), if (r.isNull("say")) null else r.getString("say"), if (r.isNull("code")) null else r.getString("code"), r.optBoolean("refused"))
     }

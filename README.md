@@ -69,6 +69,7 @@ The two talk directly over the Wi-Fi, never through the server (`desktop/src/lib
 ## What has been tried
 - **Desktop**: whole jobs on Linux (writing a list, writing and sending an email after a Yes, stopping at a password). On a real Mac, only that the app opens. Not yet on Windows.
 - **Android**: whole jobs on an Android 11 emulator. The older version, which only showed the way, has been used on one real phone.
+- **Phone and computer together**: an Android 11 emulator and a Linux desktop on one network: connecting, writing in a note, a question answered from the phone, stopping, a screen saver, a computer that is off. Not yet with a real phone, a real Mac or Windows.
 - **iPhone**: compiles in the GitHub build. Not yet used on a real iPhone.
 - **Server**: its tests, and live answers through the `claude` command. The path with an API key has only met a pretend API.
 
