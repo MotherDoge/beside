@@ -122,7 +122,7 @@ struct HelpPage: View {
         case "danger":
             Text(t["danger_title"]).writing(27, heavy: true).foregroundStyle(Color.danger).accessibilityAddTraits(.isHeader)
             say(s.say)
-            if !helper.trustedPhone.isEmpty, let url = Helper.address(Open(what: "dial", value: helper.trustedPhone)) {
+            if !helper.trustedName.isEmpty, !helper.trustedPhone.isEmpty, let url = Helper.address(Open(what: "dial", value: helper.trustedPhone)) {
                 Touch(label: t.named("call_name", helper.trustedName)) { openURL(url) }
             }
             again; Act(label: t["ask_question"], press: helper.talk); Act(label: t["something_else"], press: helper.stop)
@@ -209,6 +209,7 @@ extension Picture {
 struct SettingsPage: View {
     @Environment(Helper.self) private var helper
     let chooseLanguage: () -> Void, close: () -> Void
+    @State private var half = false
     var body: some View {
         @Bindable var helper = helper
         let t = helper.words
@@ -216,13 +217,15 @@ struct SettingsPage: View {
         Act(label: t["language"], press: chooseLanguage)
         Text(t["text_size"]).writing(19)
         ForEach([(1.0, "text_normal"), (1.2, "text_large"), (1.45, "text_largest")], id: \.1) { s, k in
-            Act(label: (helper.size == s ? "✓ " : "") + t[k]) { helper.size = s }
+            Act(label: (helper.size == s ? "✓ " : "") + t[k]) { helper.size = s }.accessibilityLabel(t[k]).accessibilityAddTraits(helper.size == s ? .isSelected : [])
         }
         Toggle(isOn: $helper.readAloud) { Text(t["read_aloud"]).writing(19) }.tint(Color.line)
         Text(t["trusted_title"]).writing(23, heavy: true); Text(t["trusted_body"]).writing(19)
         field(t["trusted_name"], $helper.trustedName).textContentType(.name)
         field(t["trusted_phone"], $helper.trustedPhone).keyboardType(.phonePad)
-        Touch(label: t["save"], press: close)
+        if half { Text(t["trusted_both"]).writing(19) }
+        // Beside can only call with both.
+        Touch(label: t["save"]) { half = helper.trustedName.isEmpty != helper.trustedPhone.isEmpty; if !half { close() } }
     }
     private func field(_ name: String, _ value: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 4) {

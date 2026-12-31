@@ -47,17 +47,17 @@ class Panel(context: Context, private val kit: Kit, private val prefs: Prefs, pr
         untouchable = true
     }
 
-    fun listening() = fill(R.color.paper, R.color.line, kit.line(t["listening"], heavy = true), keys(kit.key(t["type_instead"], press = on::write)))
+    fun listening() = fill(R.color.paper, R.color.line, kit.line(t["listening"], heavy = true), keys(kit.key(t["type_instead"], press = on::write), kit.key(t["close"], press = on::close)))
 
     fun confirm(s: Step, far: Boolean = false) = fill(R.color.paper, R.color.ink, where(far), kit.line(s.say, heavy = true),
         keys(kit.key(t["yes"], main = true, press = on::yes), kit.key(t["no"], press = on::no)))
 
     fun shown(s: Step, far: Boolean = false) = when (s.kind) {
         "danger" -> fill(R.color.paper, R.color.red, where(far), kit.line(t["danger_title"], R.color.red, true), kit.line(s.say),
-            keys(prefs.trustedPhone.takeIf { it.isNotEmpty() }?.let { kit.key(t.named("call_name", prefs.trustedName), main = true, press = on::callTrusted) },
+            keys(prefs.trusted.takeIf { it }?.let { kit.key(t.named("call_name", prefs.trustedName), main = true, press = on::callTrusted) },
                 kit.key(t["close"], press = on::close)))
-        "ask" -> fill(R.color.paper, R.color.line, where(far), kit.line(s.say), keys(kit.key(t["reply"], main = true, press = on::talk), kit.key(t["type_instead"], press = on::write)))
-        "yours" -> fill(R.color.paper, R.color.ink, where(far), kit.line(s.say), keys(kit.key(t["next"], press = on::did)))
+        "ask" -> fill(R.color.paper, R.color.line, where(far), kit.line(s.say), keys(kit.key(t["reply"], main = true, press = on::talk), kit.key(t["type_instead"], press = on::write), kit.key(t["stop"], press = on::close)))
+        "yours" -> fill(R.color.paper, R.color.ink, where(far), kit.line(s.say), keys(kit.key(t["next"], press = on::did), kit.key(t["stop"], press = on::close)))
         else -> fill(R.color.paper, R.color.line, where(far), kit.line(s.say), keys(kit.key(t["close"], press = on::close)))
     }
 

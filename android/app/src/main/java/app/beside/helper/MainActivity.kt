@@ -154,7 +154,7 @@ class MainActivity : Activity(), CoroutineScope by MainScope() {
 
     override fun onRequestPermissionsResult(code: Int, asked: Array<out String>, got: IntArray) { super.onRequestPermissionsResult(code, asked, got); next() }
 
-    private fun home(): Unit = page("home", kit.title(t["ready_title"]), kit.body(t["ready_body"]),
+    private fun home(): Unit = page("home", kit.title(t["ready_title"]), kit.body(t["ready_body"]), kit.quotes(t["example_1"], t["example_2"], t["example_3"]),
         // Out of the way first, so Beside looks at the phone and not at itself.
         kit.touch(t["ask_button"], mic = true) { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); HelperService.now?.begin() },
         kit.act(t["settings"]) { settings() })
@@ -162,23 +162,26 @@ class MainActivity : Activity(), CoroutineScope by MainScope() {
     private fun settings() {
         val name = kit.box(t["trusted_name"], prefs.trustedName, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME)
         val phone = kit.box(t["trusted_phone"], prefs.trustedPhone, InputType.TYPE_CLASS_PHONE)
-        fun keep() {
-            val both = name.text.isNotBlank() && phone.text.isNotBlank()
-            prefs.trustedName = if (both) name.text.toString().trim() else ""
-            prefs.trustedPhone = if (both) phone.text.toString().trim() else ""
+        val half = kit.body(t["trusted_both"]).apply { visibility = View.GONE; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        // One without the other is kept too: nobody should have to write it twice.
+        fun keep() { prefs.trustedName = name.text.toString().trim(); prefs.trustedPhone = phone.text.toString().trim() }
+        fun save() {
+            keep()
+            val empty = if (prefs.trustedName.isEmpty()) name else phone
+            if (prefs.trustedName.isEmpty() == prefs.trustedPhone.isEmpty()) next() else { half.visibility = View.VISIBLE; empty.requestFocus() }
         }
         fun again() { keep(); settings() }
         val sizes = listOf(1f to "text_normal", 1.2f to "text_large", 1.45f to "text_largest").map { (s, k) ->
-            kit.act((if (prefs.size == s) "✓ " else "") + t[k]) { prefs.size = s; again() }.apply { isSelected = prefs.size == s }
+            kit.choice(t[k], prefs.size == s) { prefs.size = s; again() }
         }
         page("settings", kit.title(t["settings"]),
             kit.act(t["language"]) { keep(); language() },
             kit.column(kit.body(t["text_size"]), kit.pair(*sizes.toTypedArray()), gap = 6),
-            kit.act((if (prefs.readAloud) "✓ " else "☐ ") + t["read_aloud"]) { prefs.readAloud = !prefs.readAloud; again() },
+            kit.choice(t["read_aloud"], prefs.readAloud, "☐ ") { prefs.readAloud = !prefs.readAloud; again() },
             kit.act(t["computer_title"]) { keep(); computer() },
             kit.column(kit.title(t["trusted_title"]), kit.body(t["trusted_body"]), gap = 4),
-            kit.column(kit.body(t["trusted_name"]), name, kit.body(t["trusted_phone"]), phone, gap = 6),
-            kit.touch(t["save"]) { keep(); next() })
+            kit.column(kit.body(t["trusted_name"]), name, kit.body(t["trusted_phone"]), phone, half, gap = 6),
+            kit.touch(t["save"]) { save() })
     }
 
     private var finding: Job? = null

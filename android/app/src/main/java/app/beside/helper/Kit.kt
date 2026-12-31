@@ -81,6 +81,18 @@ class Kit(val context: Context, private val prefs: Prefs, val words: Words) {
         setOnClickListener { press() }
     }
 
+    /** One that is on or off. A screen reader says "selected" and not the name of the sign. */
+    fun choice(s: String, on: Boolean, off: String = "", press: () -> Unit) = act((if (on) "✓ " else off) + s, press = press).apply { isSelected = on; contentDescription = s }
+
+    /** Things a person could say. Not buttons: they are here to be read. */
+    fun quotes(vararg s: String) = TextView(context).apply {
+        text = s.joinToString("\n") { "“$it”" }; style(19f, true); setLineSpacing(dp(6).toFloat(), 1.12f)
+        background = shape(R.color.soft, R.color.soft, 0, 10); setPadding(dp(14), dp(10), dp(14), dp(12))
+    }
+
+    /** The word on the round button, and how wide it is there. */
+    fun onButton() = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 17 * density * minOf(scale, 1.35f); typeface = bold; color = color(R.color.ink); textLocale = Locale.forLanguageTag(prefs.lang) }
+
     /** A button in the small panel. The filled one is the one that goes on. */
     fun key(s: String, main: Boolean = false, press: () -> Unit) = act(s, if (main) R.color.ink else R.color.line, press).apply {
         style(17f, true, if (main) R.color.ink else R.color.line)

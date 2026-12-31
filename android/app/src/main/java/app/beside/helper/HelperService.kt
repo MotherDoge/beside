@@ -140,18 +140,20 @@ class HelperService : AccessibilityService(), PanelActions {
         val all = screen(); val free = free()
         val size = kit.dp(BUBBLE); val gap = kit.dp(4)
         val left = prefs.bubbleLeft
+        bubble.onLeft = left; bubble.invalidate()
+        val wide = size + bubble.more
         val open = panel.visibility == View.VISIBLE
         var top = (all.height() * prefs.bubbleAt).toInt().coerceIn(free.top, maxOf(free.top, free.bottom - size))
         // At rest it is partly over the edge, out of the way.
         val tuck = if (open) -kit.dp(2) else kit.dp(9)
         val p = panel.layoutParams as WindowManager.LayoutParams
         if (open) {
-            val room = minOf(all.width() - size - gap * 3, kit.dp(400))
+            val room = minOf(all.width() - wide - gap * 3, kit.dp(400))
             panel.measure(View.MeasureSpec.makeMeasureSpec(room, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(free.height(), View.MeasureSpec.AT_MOST))
             p.width = if (panel.writing != null) room else panel.measuredWidth
             p.height = panel.measuredHeight
             p.y = Place.top(free, top + size / 2, p.height, target, kit.dp(20))
-            p.x = if (left) size + gap else all.width() - size - gap - p.width
+            p.x = if (left) wide + gap else all.width() - wide - gap - p.width
             top = top.coerceIn(minOf(p.y, p.y + p.height - size), maxOf(p.y, p.y + p.height - size))
             p.flags = if (panel.untouchable) p.flags or FLAG_NOT_TOUCHABLE else p.flags and FLAG_NOT_TOUCHABLE.inv()
             p.flags = if (panel.writing != null) p.flags and FLAG_NOT_FOCUSABLE.inv() else p.flags or FLAG_NOT_FOCUSABLE
@@ -160,7 +162,8 @@ class HelperService : AccessibilityService(), PanelActions {
             wm.updateViewLayout(panel, p)
         }
         val b = bubble.layoutParams as WindowManager.LayoutParams
-        b.x = if (left) -tuck else all.width() - size + tuck
+        b.width = wide
+        b.x = if (left) -tuck else all.width() - wide + tuck
         b.y = top
         wm.updateViewLayout(bubble, b)
     }
@@ -169,6 +172,7 @@ class HelperService : AccessibilityService(), PanelActions {
     private fun say(mode: Bubble.Mode, at: Rect? = null, fill: Panel.() -> Unit) {
         leaving?.cancel()
         target = at
+        bubble.word = app.words["stop"]; bubble.pen = kit.onButton()
         bubble.mode = mode
         bubble.contentDescription = app.words[if (mode == Bubble.Mode.WORKING) "stop" else if (mode == Bubble.Mode.LISTENING) "finished_talking" else "bubble_label"]
         bubble.visibility = View.VISIBLE

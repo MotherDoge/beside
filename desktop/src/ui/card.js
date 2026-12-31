@@ -36,7 +36,7 @@ const STOP = '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor
 const PRESS = { listening: () => finish(), working: () => send("stop") };
 function button() {
   const label = v.view === "working" ? t.stop : v.view === "listening" ? t.finished_talking : t.bubble_label;
-  const b = h("button", { id: "bubble", type: "button", className: v.view, ariaLabel: label, title: label }, svg(v.view === "working" ? STOP : MIC, v.view === "working" ? 24 : 27));
+  const b = h("button", { id: "bubble", type: "button", className: v.view, ariaLabel: label, title: label }, v.view === "working" && h("strong", {}, t.stop), svg(v.view === "working" ? STOP : MIC, v.view === "working" ? 24 : 27));
   // It can be dragged to another place. A shaky press still counts as a press.
   let from = null;
   b.onpointerdown = (e) => { from = [e.screenX, e.screenY]; b.setPointerCapture(e.pointerId); };
@@ -106,18 +106,18 @@ const views = {
   privacy: () => page(null, h("h1", {}, t.privacy_title), h("p", { className: "pre" }, t.privacy_do), touch(t.agree, () => send("consent")), act(t.disagree, () => send("disagree"))),
   setup: () => page(null, h("h1", {}, t.setup_see_title), h("p", {}, t.setup_see_computer), touch(t.take_me_there, () => send("screenSettings")), act(t.skip, () => send("setupDone"))),
   control: () => page(null, h("h1", {}, t.setup_control_title), h("p", {}, t.setup_control_body), touch(t.take_me_there, () => send("controlSettings")), act(t.skip, () => send("controlDone"))),
-  ready: () => page(null, h("h1", {}, t.ready_title), h("p", {}, t.ready_body), touch(t.close, () => send("stop"))),
+  ready: () => page(null, h("h1", {}, t.ready_title), h("p", {}, t.ready_body), h("p", { className: "quotes" }, ...[t.example_1, t.example_2, t.example_3].map((x) => h("span", {}, `“${x}”`))), touch(t.close, () => send("stop"))),
 
   rest: () => [h("div", { className: "beside" }, button())],
-  listening: () => beside("", h("strong", {}, t.listening), key(t.type_instead, () => send("write"))),
+  listening: () => beside("", h("strong", {}, t.listening), key(t.type_instead, () => send("write")), key(t.close, () => send("stop"))),
   working: () => beside("dark", h("span", { role: "status" }, v.doing ?? t.thinking)),
   confirm: () => beside("ink", h("strong", {}, v.step.say), key(t.yes, () => send("yes"), true), key(t.no, () => send("no"))),
-  ask: () => beside("", h("span", {}, v.step.say), key(t.reply, talk, true), key(t.type_instead, () => send("write"))),
-  yours: () => beside("ink", h("span", {}, v.step.say), key(t.next, () => send("did"))),
+  ask: () => beside("", h("span", {}, v.step.say), key(t.reply, talk, true), key(t.type_instead, () => send("write")), key(t.stop, () => send("stop"))),
+  yours: () => beside("ink", h("span", {}, v.step.say), key(t.next, () => send("did")), key(t.stop, () => send("stop"))),
   answer: () => beside("", h("span", {}, v.step.say), key(t.close, () => send("stop"))),
   done: () => beside("", h("span", {}, v.step.say), key(t.close, () => send("stop"))),
-  danger: () => beside("red", [h("strong", {}, t.danger_title), h("span", {}, v.step.say), v.trusted?.phone && h("span", {}, v.trusted.phone)],
-    v.trusted?.phone && key(fill(t.call_name, v.trusted.name), () => send("callTrusted"), true), key(t.close, () => send("stop"))),
+  danger: () => beside("red", [h("strong", {}, t.danger_title), h("span", {}, v.step.say), v.trusted?.name && v.trusted.phone && h("span", {}, v.trusted.phone)],
+    v.trusted?.name && v.trusted.phone && key(fill(t.call_name, v.trusted.name), () => send("callTrusted"), true), key(t.close, () => send("stop"))),
   error: () => {
     const code = ["offline", "busy", "limit", "declined", "screen", "no_speech", "stuck"].includes(v.code) ? v.code : "busy";
     if (v.code === "control") return beside("", h("span", {}, t.setup_control_body), key(t.take_me_there, () => send("controlSettings"), true), key(t.try_again, () => send("retry")), key(t.close, () => send("stop")));
@@ -146,15 +146,19 @@ const views = {
     const size = v.size;
     const sizes = [["normal", t.text_normal], ["large", t.text_large], ["largest", t.text_largest]];
     const name = h("input", { type: "text", value: v.trusted?.name ?? "", autocomplete: "off" }), phone = h("input", { type: "tel", value: v.trusted?.phone ?? "", autocomplete: "off" });
-    const save = (more) => send("save", { trusted: name.value.trim() && phone.value.trim() ? { name: name.value.trim(), phone: phone.value.trim() } : null, ...more });
+    const save = (more) => send("save", { trusted: who(), ...more });
+    const who = () => { const x = { name: name.value.trim(), phone: phone.value.trim() }; return x.name || x.phone ? x : null; };
+    // One without the other is kept, but Beside can only call with both.
+    const half = h("p", { role: "alert" });
+    const done = async () => { await save(); const w = who(); if (!w || (w.name && w.phone)) return send("stop"); half.textContent = t.trusted_both; report(); (w.name ? phone : name).focus(); };
     return page(t.settings,
       act(t.language, async () => { await save(); send("chooseLanguage"); }),
       h("fieldset", { className: "choice" }, h("legend", {}, t.text_size), sizes.map(([k, l]) => act(l, async () => { await save({ size: k }); send("settings"); }, { ariaPressed: String(size === k) }))),
-      act(`${v.readAloud ? "☑" : "☐"} ${t.read_aloud}`, async () => { await save({ readAloud: !v.readAloud }); send("settings"); }, { ariaPressed: String(v.readAloud), className: "act" }),
+      act(`${v.readAloud ? "☑" : "☐"} ${t.read_aloud}`, async () => { await save({ readAloud: !v.readAloud }); send("settings"); }, { ariaPressed: String(v.readAloud), ariaLabel: t.read_aloud }),
       act(v.phone ? fill(t.computer_forget, v.phone) : t.phone_connect, async () => { await save(); send(v.phone ? "phoneForget" : "phone"); }),
       h("div", {}, h("h1", {}, t.trusted_title), h("p", { className: "quiet" }, t.trusted_body)),
-      h("label", {}, t.trusted_name, name), h("label", {}, t.trusted_phone, phone),
-      touch(t.save, async () => { await save(); send("stop"); }));
+      h("label", {}, t.trusted_name, name), h("label", {}, t.trusted_phone, phone), half,
+      touch(t.save, done));
   },
 };
 

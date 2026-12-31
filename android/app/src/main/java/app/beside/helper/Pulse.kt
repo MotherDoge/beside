@@ -12,7 +12,7 @@ import android.graphics.drawable.Drawable
 /**
  * The small button at the edge of the screen. It shows what Beside is doing:
  * a microphone, a circle that grows with the voice, or a line going round
- * while it works, with a square in the middle that stops it.
+ * while it works, with a square in the middle and the word for it, to stop it.
  */
 class Bubble(context: Context) : View(context) {
     enum class Mode { IDLE, LISTENING, WORKING }
@@ -23,23 +23,41 @@ class Bubble(context: Context) : View(context) {
     private val edge = pen(R.color.ink, 2.5f)
     private val track = pen(R.color.ink, 6f)
     private val line = pen(R.color.touch, 4f)
+    private val arc = pen(R.color.ink, 3.5f)
     private val halo = Paint(fill).apply { alpha = 110 }
     private val mic: Drawable = context.getDrawable(R.drawable.mic)!!
     var mode = Mode.IDLE
         set(v) { field = v; level = 0f; alpha = if (v == Mode.IDLE) 0.88f else 1f; invalidate() }
+    /** What the button does, written next to the square while it works. */
+    var word = ""
+    var pen = Paint()
+    /** The square is at the edge of the screen, and the word on the inside. */
+    var onLeft = false
+    /** How much wider the button is with the word. */
+    val more get() = if (mode == Mode.WORKING && word.isNotEmpty()) (pen.measureText(word) + 16 * u).toInt() else 0
     var level = 0f
         set(v) { field = if (v == 0f) 0f else field + (v - field) * 0.5f; invalidate() }
 
     override fun onDraw(c: Canvas) {
-        val x = width / 2f; val y = height / 2f
-        val r = 23 * u
+        val y = height / 2f; val r = 23 * u
+        val x = if (onLeft) height / 2f else width - height / 2f
+        if (more > 0) {
+            val far = if (onLeft) width - 3 * u else 3 * u
+            val pill = RectF(minOf(x, far), y - r, maxOf(x, far), y + r).apply { if (onLeft) left -= r else right += r }
+            c.drawRoundRect(pill, r, r, fill); c.drawRoundRect(pill, r, r, edge)
+            // The same distance to the round end as to the circle that turns.
+            c.drawText(word, if (onLeft) x + 27 * u else far + 18 * u, y - (pen.ascent() + pen.descent()) / 2, pen)
+        }
         if (mode == Mode.LISTENING) c.drawCircle(x, y, r + 8 * u * level, halo)
-        c.drawCircle(x, y, r, fill)
+        if (more == 0) c.drawCircle(x, y, r, fill)
         if (mode == Mode.WORKING) {
             val still = !ValueAnimator.areAnimatorsEnabled()
             val turn = if (still) 0f else (System.nanoTime() / 1_000_000 % 1100) / 1100f * 360
-            c.drawCircle(x, y, r + 3 * u, track)
-            c.drawArc(x - r - 3 * u, y - r - 3 * u, x + r + 3 * u, y + r + 3 * u, turn, 110f, false, line)
+            if (more > 0) c.drawArc(x - 16 * u, y - 16 * u, x + 16 * u, y + 16 * u, turn, 110f, false, arc)
+            else {
+                c.drawCircle(x, y, r + 3 * u, track)
+                c.drawArc(x - r - 3 * u, y - r - 3 * u, x + r + 3 * u, y + r + 3 * u, turn, 110f, false, line)
+            }
             c.drawRoundRect(x - 7 * u, y - 7 * u, x + 7 * u, y + 7 * u, 2 * u, 2 * u, ink)
             if (!still && isAttachedToWindow) postInvalidateOnAnimation()
         } else {

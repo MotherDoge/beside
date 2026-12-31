@@ -24,6 +24,8 @@ class Prefs(context: Context) {
     var computer: JSONObject? get() = p.getString("computer", null)?.let(::JSONObject) ; set(v) = p.edit { putString("computer", v?.toString()) }
     var trustedName: String get() = p.getString("trustedName", "")!! ; set(v) = p.edit { putString("trustedName", v) }
     var trustedPhone: String get() = p.getString("trustedPhone", "")!! ; set(v) = p.edit { putString("trustedPhone", v) }
+    /** Someone to call. Only with both a name and a number. */
+    val trusted get() = trustedName.isNotEmpty() && trustedPhone.isNotEmpty()
 }
 
 private inline fun SharedPreferences.edit(change: SharedPreferences.Editor.() -> Unit) = edit().apply(change).apply()
